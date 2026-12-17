@@ -1,8 +1,9 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { MotiView } from 'moti';
 import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Share, StyleSheet, Switch, View } from 'react-native';
 import {
-  InstalledApp, downloadAndInstall, getPreviousCrash, getVersionInfo, isDefaultLauncher, isNativeAvailable,
+  InstalledApp, downloadAndInstall, getPreviousCrash, isDefaultLauncher, isNativeAvailable,
   isNotificationAccessGranted, onDownloadProgress, openHomeSettings, openNotificationAccessSettings,
 } from '../../modules/cora-launcher';
 import { Glass } from '../components/Glass';
@@ -17,6 +18,7 @@ import { TOP_INSET } from '../layout';
 import { wallpapers } from '../theme/themes';
 import { spring } from '../theme/tokens';
 import { REPO, checkForUpdate } from '../updater';
+import { formatVersion } from '../version';
 
 const ACCENTS = ['#7B5CFF', '#4C9AFF', '#18C5D8', '#34C759', '#FFB020', '#FF6B6B', '#F06595', '#FFFFFF'];
 const BG_PRESETS: [string, string][] = [
@@ -41,31 +43,37 @@ const ANIM_OPTIONS: { label: string; value: AnimationLevel }[] = [
 const isHex = (s: string) => /^#[0-9a-f]{6}$/i.test(s);
 
 type PageKey = 'root' | 'appearance' | 'home' | 'dock' | 'today' | 'library' | 'motion' | 'status' | 'notifications' | 'backup' | 'updates' | 'about';
-const PAGES: { key: Exclude<PageKey, 'root'>; title: string; icon: IconName; color: string; group: number }[] = [
-  { key: 'appearance', title: 'Aparência', icon: 'palette', color: '#7B5CFF', group: 0 },
-  { key: 'home', title: 'Tela inicial', icon: 'house', color: '#4C9AFF', group: 0 },
-  { key: 'dock', title: 'Dock e apps', icon: 'grip', color: '#18C5D8', group: 0 },
-  { key: 'today', title: 'Hoje', icon: 'sun', color: '#FFB020', group: 0 },
-  { key: 'library', title: 'Biblioteca', icon: 'layer-group', color: '#34C759', group: 0 },
-  { key: 'motion', title: 'Gestos e movimento', icon: 'hand-pointer', color: '#F06595', group: 1 },
-  { key: 'status', title: 'Barra de status', icon: 'mobile-screen', color: '#8E8E93', group: 1 },
-  { key: 'notifications', title: 'Notificações', icon: 'bell', color: '#FF453A', group: 1 },
-  { key: 'backup', title: 'Backup', icon: 'floppy-disk', color: '#5E5CE6', group: 2 },
-  { key: 'updates', title: 'Atualizações', icon: 'cloud-arrow-down', color: '#0A84FF', group: 2 },
-  { key: 'about', title: 'Sobre e diagnóstico', icon: 'circle-info', color: '#636366', group: 2 },
+const PAGES: { key: Exclude<PageKey, 'root'>; title: string; icon: IconName; color: string; group: number; words: string }[] = [
+  { key: 'appearance', title: 'Aparência', icon: 'palette', color: '#7B5CFF', group: 0, words: 'tema escuro claro papel de parede cor destaque ícones formato vidro blur fundo' },
+  { key: 'home', title: 'Tela inicial', icon: 'house', color: '#4C9AFF', group: 0, words: 'layout grade lista minimal colunas relógio widgets dock busca saudação nomes' },
+  { key: 'dock', title: 'Dock e apps', icon: 'grip', color: '#18C5D8', group: 0, words: 'dock apps ocultos histórico uso fixar' },
+  { key: 'today', title: 'Hoje', icon: 'sun', color: '#FFB020', group: 0, words: 'painel hoje widgets bateria dia notificações controles' },
+  { key: 'library', title: 'Biblioteca', icon: 'layer-group', color: '#34C759', group: 0, words: 'biblioteca categorias ordem a-z mais usados' },
+  { key: 'motion', title: 'Gestos e movimento', icon: 'hand-pointer', color: '#F06595', group: 1, words: 'gestos puxar buscar animações vibração haptics movimento' },
+  { key: 'status', title: 'Barra de status', icon: 'mobile-screen', color: '#8E8E93', group: 1, words: 'barra status tela cheia 24 horas bateria porcentagem' },
+  { key: 'notifications', title: 'Notificações', icon: 'bell', color: '#FF453A', group: 1, words: 'notificações acesso central' },
+  { key: 'backup', title: 'Backup', icon: 'floppy-disk', color: '#5E5CE6', group: 2, words: 'backup exportar importar configurações' },
+  { key: 'updates', title: 'Atualizações', icon: 'cloud-arrow-down', color: '#0A84FF', group: 2, words: 'atualização atualizar versão github build' },
+  { key: 'about', title: 'Sobre e diagnóstico', icon: 'circle-info', color: '#636366', group: 2, words: 'sobre diagnóstico erro versão boas-vindas tela inicial padrão' },
 ];
 
 // ---------- peças ----------
 
 function Group({ title, children, footer }: { title?: string; children: React.ReactNode; footer?: string }) {
   const { glass } = useSettings();
+  const items = React.Children.toArray(children).filter(Boolean);
   return (
-    <View style={{ marginBottom: 22 }}>
-      {!!title && <Text style={{ color: glass.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1.2, marginLeft: 16, marginBottom: 8 }}>{title.toUpperCase()}</Text>}
-      <Glass radius={20}>
-        <View style={{ paddingVertical: 4 }}>{children}</View>
+    <View style={{ marginBottom: 24 }}>
+      {!!title && <Text style={{ color: glass.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1.2, marginLeft: 18, marginBottom: 8 }}>{title.toUpperCase()}</Text>}
+      <Glass radius={22}>
+        {items.map((c, i) => (
+          <View key={i}>
+            {i > 0 && <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: glass.border, marginHorizontal: 16 }} />}
+            {c}
+          </View>
+        ))}
       </Glass>
-      {!!footer && <Text style={{ color: glass.muted, fontSize: 12, marginHorizontal: 16, marginTop: 8, lineHeight: 17 }}>{footer}</Text>}
+      {!!footer && <Text style={{ color: glass.muted, fontSize: 12.5, marginHorizontal: 18, marginTop: 8, lineHeight: 18 }}>{footer}</Text>}
     </View>
   );
 }
@@ -95,7 +103,7 @@ function Toggle({ label, value, onChange, hint }: { label: string; value: boolea
 function Segmented<T extends string | number>({ options, value, onChange }: { options: { label: string; value: T }[]; value: T; onChange: (v: T) => void }) {
   const { glass, settings } = useSettings();
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+    <View style={{ flexDirection: 'row', padding: 3, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: StyleSheet.hairlineWidth, borderColor: glass.border }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -104,9 +112,9 @@ function Segmented<T extends string | number>({ options, value, onChange }: { op
             onPress={() => { select(); onChange(o.value); }}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
-            style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', borderColor: on ? settings.accent : glass.border, backgroundColor: on ? settings.accent : 'transparent' }}
+            style={{ flex: 1, minHeight: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, backgroundColor: on ? settings.accent : 'transparent' }}
           >
-            <Text style={{ color: on ? '#fff' : glass.text, fontWeight: '600', fontSize: 14 }}>{o.label}</Text>
+            <Text numberOfLines={1} style={{ color: on ? '#fff' : glass.text, fontWeight: on ? '700' : '500', fontSize: 13.5 }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -123,22 +131,45 @@ function Button({ label, onPress, danger, disabled }: { label: string; onPress: 
   );
 }
 
-function Divider() {
-  const { glass } = useSettings();
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: glass.border, marginLeft: 62 }} />;
-}
-
 function NavRow({ title, icon, color, value, onPress }: { title: string; icon: IconName; color: string; value?: string; onPress: () => void }) {
   const { glass } = useSettings();
   return (
-    <Pressable onPress={() => { tap(); onPress(); }} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => [styles.nav, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
+    <Pressable onPress={() => { tap(); onPress(); }} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => [styles.nav, pressed && { backgroundColor: 'rgba(255,255,255,0.07)' }]}>
       <View style={[styles.navIcon, { backgroundColor: color }]}>
-        <Icon name={icon} size={14} />
+        <Icon name={icon} size={16} />
       </View>
-      <Text style={{ color: glass.text, fontSize: 16, fontWeight: '500', flex: 1 }}>{title}</Text>
-      {!!value && <Text style={{ color: glass.muted, fontSize: 14, marginRight: 8 }}>{value}</Text>}
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: glass.text, fontSize: 16.5, fontWeight: '600' }}>{title}</Text>
+        {!!value && <Text numberOfLines={1} style={{ color: glass.muted, fontSize: 12.5, marginTop: 1 }}>{value}</Text>}
+      </View>
       <Icon name="chevron-right" size={12} color={glass.muted} />
     </Pressable>
+  );
+}
+
+/** Miniatura da tela inicial: mostra na hora o papel de parede, o destaque e o estilo dos ícones. */
+function Preview() {
+  const { settings, wallpaper, glass } = useSettings();
+  const radius = { squircle: 9, circle: 16, square: 3 }[settings.iconShape];
+  const tint = settings.iconStyle === 'tinted';
+  const colors = ['#FF6B6B', '#FFA94D', '#51CF66', '#22B8CF', '#9775FA', '#F06595', '#4C6EF5', '#FFD43B'];
+  return (
+    <View style={styles.previewWrap}>
+      <View style={[styles.phone, { borderColor: glass.border }]}>
+        <LinearGradient colors={wallpaper.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <Text style={{ color: '#fff', fontSize: 26, fontWeight: '700', textAlign: 'center', marginTop: 16, letterSpacing: -1 }}>9:41</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 12, marginTop: 12 }}>
+          {colors.map((c) => (
+            <View key={c} style={{ width: 26, height: 26, borderRadius: radius, backgroundColor: tint ? settings.accent : c, opacity: tint ? 0.85 : 1 }} />
+          ))}
+        </View>
+        <View style={{ position: 'absolute', bottom: 8, left: 10, right: 10, height: 34, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.22)', flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' }}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ width: 20, height: 20, borderRadius: radius * 0.8, backgroundColor: settings.accent }} />
+          ))}
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -178,6 +209,7 @@ function Swatches({ colors, value, onPick, label }: { colors: string[]; value: s
 export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps: InstalledApp[]; onClose: () => void }) {
   const { settings, update, reset, glass, exportSettings, importSettings } = useSettings();
   const [page, setPage] = useState<PageKey>('root');
+  const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [access, setAccess] = useState(false);
@@ -185,11 +217,12 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
   const [importText, setImportText] = useState('');
   const [importMsg, setImportMsg] = useState('');
   const [crash, setCrash] = useState<string | null>(null);
-  const version = getVersionInfo();
+  const version = formatVersion();
 
   useEffect(() => {
     if (!visible) return;
     setPage('root');
+    setQuery('');
     setAccess(isNotificationAccessGranted());
     setIsHome(isDefaultLauncher());
     setCrash(getPreviousCrash());
@@ -230,18 +263,52 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
 
   const layoutName = { grid: 'Grade', list: 'Lista', minimal: 'Minimal' }[settings.homeLayout];
   const meta = PAGES.find((p) => p.key === page);
+  const summary = (k: PageKey): string | undefined => {
+    switch (k) {
+      case 'appearance': return `${wallpapers[settings.wallpaperKey]?.name ?? 'Personalizado'} · ${{ auto: 'tema automático', dark: 'escuro', light: 'claro' }[settings.appearance]}`;
+      case 'home': return `${layoutName}${settings.homeLayout === 'grid' ? ` · ${settings.columns} colunas` : ''}`;
+      case 'dock': return `${settings.dockPackages.length ? settings.dockPackages.length : 'Automático'} no dock · ${hidden.length} ocultos`;
+      case 'today': return `${settings.todayWidgets.length} widgets`;
+      case 'library': return settings.libraryCategories ? 'Por categoria' : settings.librarySort === 'az' ? 'Lista A–Z' : 'Mais usados';
+      case 'motion': return `Animações ${{ full: 'completas', reduced: 'reduzidas', none: 'desligadas' }[settings.animations]}`;
+      case 'status': return settings.fullscreen ? 'Tela cheia' : 'Barra do Android';
+      case 'notifications': return access ? 'Acesso ativado' : 'Acesso desativado';
+      case 'updates': return `Versão ${version.version}`;
+      case 'about': return `Build ${version.build}`;
+      default: return undefined;
+    }
+  };
+  const q = query.trim().toLowerCase();
+  const found = q ? PAGES.filter((p) => `${p.title} ${p.words}`.toLowerCase().includes(q)) : [];
 
   let content: React.ReactNode;
   switch (page) {
     case 'root':
       content = (
         <>
+          <Glass radius={26} style={{ marginBottom: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18 }}>
+              <LinearGradient colors={[settings.accent, '#000000AA']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.logo}>
+                <Text style={{ color: '#fff', fontSize: 30, fontWeight: '700', letterSpacing: -1 }}>C</Text>
+              </LinearGradient>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: glass.text, fontSize: 19, fontWeight: '700' }}>Cora Launcher</Text>
+                <Text style={{ color: glass.muted, fontSize: 13, marginTop: 2 }}>{`Versão ${version.version}`}</Text>
+                <Text style={{ color: glass.muted, fontSize: 12, marginTop: 1 }}>{`Build ${version.build}`}</Text>
+              </View>
+              <Pressable onPress={() => { tap(); setPage('updates'); }} accessibilityRole="button" accessibilityLabel="Atualizações" style={[styles.chip, { borderColor: glass.border }]}>
+                <Icon name="cloud-arrow-down" size={12} color={settings.accent} />
+                <Text style={{ color: glass.text, fontSize: 12.5, fontWeight: '600' }}>Atualizar</Text>
+              </Pressable>
+            </View>
+          </Glass>
+
           {!isHome && isNativeAvailable && (
-            <Pressable onPress={() => { tap(); openHomeSettings(); }} accessibilityRole="button" style={{ marginBottom: 22 }}>
-              <Glass radius={20} style={{ borderWidth: 1, borderColor: settings.accent }}>
+            <Pressable onPress={() => { tap(); openHomeSettings(); }} accessibilityRole="button" style={{ marginBottom: 14 }}>
+              <Glass radius={22} style={{ borderWidth: 1, borderColor: settings.accent }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}>
-                  <View style={[styles.navIcon, { backgroundColor: settings.accent, width: 40, height: 40, borderRadius: 12 }]}>
-                    <Icon name="house-circle-check" size={18} />
+                  <View style={[styles.navIcon, { backgroundColor: settings.accent }]}>
+                    <Icon name="house-circle-check" size={16} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: glass.text, fontWeight: '700', fontSize: 16 }}>Definir como tela inicial</Text>
@@ -252,35 +319,60 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
               </Glass>
             </Pressable>
           )}
-          <Group title="Estilos prontos">
-            <View style={{ flexDirection: 'row', gap: 8, padding: 8 }}>
-              {PRESETS.map((p) => (
-                <Pressable key={p.name} onPress={() => { tap(); update(p.patch); }} accessibilityRole="button" accessibilityLabel={`Estilo ${p.name}`} style={[styles.preset, { borderColor: glass.border }]}>
-                  <Icon name={p.icon} size={16} color={settings.accent} />
-                  <Text style={{ color: glass.text, fontWeight: '600', fontSize: 12.5, marginTop: 6 }}>{p.name}</Text>
+
+          <Glass radius={16} style={{ marginBottom: 20 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 48 }}>
+              <Icon name="magnifying-glass" size={14} color={glass.muted} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Buscar nos ajustes"
+                placeholderTextColor={glass.muted}
+                accessibilityLabel="Buscar nos ajustes"
+                style={{ flex: 1, color: glass.text, fontSize: 16, paddingVertical: 10, marginLeft: 10 }}
+              />
+              {!!query && (
+                <Pressable onPress={() => setQuery('')} hitSlop={12} accessibilityLabel="Limpar busca">
+                  <Icon name="circle-xmark" size={16} color={glass.muted} />
                 </Pressable>
-              ))}
+              )}
             </View>
-          </Group>
-          {[0, 1, 2].map((g) => (
-            <Group key={g}>
-              {PAGES.filter((p) => p.group === g).map((p, i) => (
-                <View key={p.key}>
-                  {i > 0 && <Divider />}
-                  <NavRow
-                    title={p.title}
-                    icon={p.icon}
-                    color={p.color}
-                    value={p.key === 'home' ? layoutName : p.key === 'notifications' ? (access ? 'Ativas' : 'Desativadas') : p.key === 'updates' ? `build ${version.versionCode}` : undefined}
-                    onPress={() => setPage(p.key)}
-                  />
+          </Glass>
+
+          {q ? (
+            found.length ? (
+              <Group title={`${found.length} resultado${found.length > 1 ? 's' : ''}`}>
+                {found.map((p) => (
+                  <NavRow key={p.key} title={p.title} icon={p.icon} color={p.color} value={summary(p.key)} onPress={() => { setQuery(''); setPage(p.key); }} />
+                ))}
+              </Group>
+            ) : (
+              <Text style={{ color: glass.muted, textAlign: 'center', marginTop: 20 }}>Nada encontrado para “{query}”.</Text>
+            )
+          ) : (
+            <>
+              <Group title="Estilos prontos">
+                <View style={{ flexDirection: 'row', gap: 8, padding: 10 }}>
+                  {PRESETS.map((p) => (
+                    <Pressable key={p.name} onPress={() => { tap(); update(p.patch); }} accessibilityRole="button" accessibilityLabel={`Estilo ${p.name}`} style={[styles.preset, { borderColor: glass.border }]}>
+                      <Icon name={p.icon} size={16} color={settings.accent} />
+                      <Text style={{ color: glass.text, fontWeight: '600', fontSize: 12.5, marginTop: 6 }}>{p.name}</Text>
+                    </Pressable>
+                  ))}
                 </View>
+              </Group>
+              {[0, 1, 2].map((g) => (
+                <Group key={g}>
+                  {PAGES.filter((p) => p.group === g).map((p) => (
+                    <NavRow key={p.key} title={p.title} icon={p.icon} color={p.color} value={summary(p.key)} onPress={() => setPage(p.key)} />
+                  ))}
+                </Group>
               ))}
-            </Group>
-          ))}
-          <Pressable onPress={confirmReset} accessibilityRole="button" style={{ alignItems: 'center', justifyContent: 'center', minHeight: 52 }}>
-            <Text style={{ color: '#FF453A', fontWeight: '600' }}>Restaurar padrões</Text>
-          </Pressable>
+              <Pressable onPress={confirmReset} accessibilityRole="button" style={{ alignItems: 'center', justifyContent: 'center', minHeight: 52 }}>
+                <Text style={{ color: '#FF453A', fontWeight: '600' }}>Restaurar padrões</Text>
+              </Pressable>
+            </>
+          )}
         </>
       );
       break;
@@ -288,6 +380,7 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
     case 'appearance':
       content = (
         <>
+          <Preview />
           <Group title="Tema">
             <Row label="Painéis" stack>
               <Segmented value={settings.appearance} onChange={(v) => update({ appearance: v })} options={[{ label: 'Automático', value: 'auto' }, { label: 'Escuro', value: 'dark' }, { label: 'Claro', value: 'light' }]} />
@@ -507,7 +600,7 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
     case 'updates':
       content = (
         <Group title="Atualizações" footer={`Fonte: github.com/${REPO}`}>
-          <Row label={`Versão ${version.versionName}`} hint={`build ${version.versionCode}`} />
+          <Row label={`Versão ${version.version}`} hint={`Build ${version.build}`} />
           <Toggle label="Verificar ao abrir" value={settings.autoUpdate} onChange={(v) => update({ autoUpdate: v })} />
           <Row label="Buscar atualização agora" hint={status || undefined}>
             <Button label="Atualizar" disabled={busy || !isNativeAvailable} onPress={runUpdate} />
@@ -520,7 +613,8 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
       content = (
         <>
           <Group title="Cora Launcher">
-            <Row label="Versão" hint={`${version.versionName} (build ${version.versionCode})`} />
+            <Row label="Versão" hint={version.version} />
+            <Row label="Build" hint={`${version.build}  (build.versão)`} />
             <Row label="Tela inicial padrão" hint={isHome ? 'Sim' : 'Não'}>
               {!isHome && <Button label="Definir" onPress={openHomeSettings} />}
             </Row>
@@ -580,8 +674,12 @@ const styles = StyleSheet.create({
   round: { minWidth: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   done: { paddingHorizontal: 20, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
   content: { padding: 16, paddingBottom: 60 },
-  nav: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 52 },
-  navIcon: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  nav: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 60 },
+  navIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 60, height: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1 },
+  previewWrap: { alignItems: 'center', marginBottom: 22 },
+  phone: { width: 170, height: 200, borderRadius: 26, borderWidth: 3, overflow: 'hidden' },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
   swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3 },
   wp: { width: 54, height: 76, borderRadius: 14, borderWidth: 3, overflow: 'hidden' },

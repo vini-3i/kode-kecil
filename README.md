@@ -15,7 +15,7 @@ Launcher Android (React Native + Expo) com visual inspirado no iOS. Não substit
 - Ícones coloridos ou "com tom" (pintados com a cor de destaque); formatos arredondado, círculo ou quadrado
 - Menu ao pressionar e segurar um app: abrir, informações, tela inicial, dock, editar, ocultar, desinstalar
 - Tela cheia com barra de status própria; central de notificações própria
-- Atualização pelo GitHub: cada push gera uma release `build-N`; o app verifica ao abrir
+- Atualização pelo GitHub: cada push gera uma release `build-A` (tag); o app verifica ao abrir. Versão: build = `A.B.C` e versão = `B.C` (ex.: build 11.3.11 → versão 3.11; A = número da build, B = série, C = revisão)
 - Relatório de falhas: se o app fechar, a próxima abertura mostra o erro (e Ajustes → Sobre guarda o último)
 
 ## Estrutura

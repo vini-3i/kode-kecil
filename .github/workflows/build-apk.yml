@@ -47,7 +47,7 @@ jobs:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           gh release create "build-${{ github.run_number }}" cora-launcher.apk \
-            --title "Cora Launcher build ${{ github.run_number }}" \
+            --title "Cora Launcher ${{ github.run_number }}.3.${{ github.run_number }}" \
             --notes "${COMMIT_MSG:-Build automático}" \
             --target "${{ github.sha }}" \
             --latest

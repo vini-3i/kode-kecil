@@ -130,7 +130,7 @@ export function onNotificationsChanged(cb: () => void): () => void {
   return () => sub?.remove();
 }
 
-export const getVersionInfo = () => native?.getVersionInfo() ?? { versionCode: 0, versionName: 'dev' };
+export const getVersionInfo = () => native?.getVersionInfo() ?? { versionCode: 0, versionName: "dev" };
 export const downloadAndInstall = (url: string) =>
   native ? native.downloadAndInstall(url) : Promise.reject(new Error('Disponível só no app instalado'));
 export function onDownloadProgress(cb: (pct: number) => void): () => void {

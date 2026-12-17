@@ -74,3 +74,25 @@ it('painel de controle: Bluetooth abre um diálogo e o slider de brilho existe',
   });
   expect(JSON.stringify(tree!.toJSON())).toContain('Abrir Bluetooth');
 });
+
+it('Ajustes: mostra versão, busca e abre uma página', async () => {
+  const { SettingsApp } = require('../src/screens/SettingsApp');
+  const { SettingsProvider } = require('../src/hooks/useSettings');
+  let tree: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    tree = create(
+      <SettingsProvider>
+        <SettingsApp visible apps={[]} onClose={() => {}} />
+      </SettingsProvider>
+    );
+  });
+  let out = JSON.stringify(tree!.toJSON());
+  expect(out).toContain('Cora Launcher');
+  expect(out).toContain('Buscar nos ajustes');
+  const nav = tree!.root.findAll((n) => n.props.accessibilityLabel === 'Aparência' && typeof n.props.onPress === 'function');
+  await act(async () => {
+    nav[0].props.onPress();
+  });
+  out = JSON.stringify(tree!.toJSON());
+  expect(out).toContain('Papel de parede');
+});
