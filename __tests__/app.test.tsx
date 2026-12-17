@@ -10,7 +10,9 @@ jest.mock('moti', () => require('../test-mocks/moti'));
 
 jest.setTimeout(120000);
 
-it('monta o App sem erros', async () => {
+const store = (globalThis as any).mockAsyncStore as Record<string, string>;
+
+async function render() {
   const App = require('../App').default;
   let tree: ReturnType<typeof create> | undefined;
   try {
@@ -24,7 +26,32 @@ it('monta o App sem erros', async () => {
   await act(async () => {
     await new Promise((r) => setTimeout(r, 100));
   });
-  const out = JSON.stringify(tree!.toJSON());
-  expect(out).toContain('Ajustes'); // ícone do app de ajustes na tela inicial
-  expect(out).toContain('Buscar'); // botão de busca
+  return tree!;
+}
+
+beforeEach(() => {
+  for (const k of Object.keys(store)) delete store[k];
+});
+
+it('primeiro uso mostra as boas-vindas', async () => {
+  const out = JSON.stringify((await render()).toJSON());
+  expect(out).toContain('Bem-vindo ao Cora');
+  expect(out).toContain('Começar');
+});
+
+for (const layout of ['grid', 'list', 'minimal']) {
+  it(`monta a tela inicial (${layout}), o painel Hoje e a Biblioteca`, async () => {
+    store['cora.settings.v5'] = JSON.stringify({ onboarded: true, homeLayout: layout });
+    const out = JSON.stringify((await render()).toJSON());
+    expect(out).toContain('Ajustes'); // app de ajustes na tela inicial
+    expect(out).toContain('Biblioteca');
+    expect(out).toContain('Bluetooth'); // atalho do painel Hoje
+  });
+}
+
+it('quem já usava a versão anterior pula as boas-vindas', async () => {
+  store['cora.settings.v4'] = JSON.stringify({ columns: 5 });
+  const out = JSON.stringify((await render()).toJSON());
+  expect(out).not.toContain('Bem-vindo ao Cora');
+  expect(out).toContain('Buscar');
 });

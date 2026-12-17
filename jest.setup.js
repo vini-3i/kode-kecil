@@ -5,3 +5,4 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     store[k] = v;
   },
 }));
+globalThis.mockAsyncStore = store;

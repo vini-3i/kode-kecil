@@ -3,9 +3,12 @@ import { FontAwesome6 } from '@expo/vector-icons';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
+import { MotiView } from 'moti';
 import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, AppState, PanResponder, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  Alert, Animated, AppState, BackHandler, FlatList, PanResponder, Pressable, StyleSheet, View, useWindowDimensions,
+} from 'react-native';
 import {
   InstalledApp, downloadAndInstall, launchApp, openAppInfo, setImmersive, uninstallApp,
 } from './modules/cora-launcher';
@@ -16,19 +19,29 @@ import { PageDots } from './src/components/PageDots';
 import { SearchOverlay } from './src/components/SearchOverlay';
 import { SearchPill } from './src/components/SearchPill';
 import { CoraStatusBar } from './src/components/StatusBar';
+import { Text } from './src/components/Text';
 import { WallpaperView } from './src/components/Wallpaper';
+import { select, thud } from './src/haptics';
 import { SettingsProvider, useSettings } from './src/hooks/useSettings';
 import { useApps } from './src/hooks/useApps';
+import { TOP_INSET } from './src/layout';
 import { HomePage, pageCapacity } from './src/screens/HomePage';
 import { LibraryPage } from './src/screens/LibraryPage';
+import { Onboarding } from './src/screens/Onboarding';
 import { SettingsApp } from './src/screens/SettingsApp';
+import { TodayPage } from './src/screens/TodayPage';
+import { spring } from './src/theme/tokens';
 import { checkForUpdate } from './src/updater';
 
 const DOCK_HINTS = ['phone', 'telefone', 'dialer', 'messag', 'mensagen', 'camera', 'câmera', 'chrome', 'browser', 'navegador'];
 const SETTINGS_APP: InstalledApp = { packageName: 'cora.settings', label: 'Ajustes', icon: '', glyph: 'gear' };
-const PULL_ZONE = 140; // altura (px) do topo de onde o gesto de puxar começa
+const SHADE_ZONE = 90; // faixa do topo (px) que abre a central de notificações
+const SEARCH_PULL = 90; // quanto puxar para baixo no meio da tela para abrir a busca
 
-type Page = { key: string; kind: 'home'; apps: InstalledApp[]; first: boolean } | { key: string; kind: 'library' };
+type Page =
+  | { key: string; kind: 'today' }
+  | { key: string; kind: 'home'; apps: InstalledApp[]; first: boolean }
+  | { key: string; kind: 'library' };
 
 function Launcher() {
   const { settings, update, trackLaunch } = useSettings();
@@ -38,7 +51,10 @@ function Launcher() {
   const [shadeOpen, setShadeOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuApp, setMenuApp] = useState<InstalledApp | null>(null);
-  const scrollX = useRef(new Animated.Value(0)).current;
+  const [editing, setEditing] = useState(false);
+  const [pageIndex, setPageIndex] = useState(1);
+  const listRef = useRef<FlatList<Page>>(null);
+  const scrollX = useRef(new Animated.Value(width)).current;
   const progress = useRef(new Animated.Value(0)).current; // 0 fechado .. 1 aberto
   const shadeH = height * 0.82;
 
@@ -65,29 +81,7 @@ function Launcher() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- Central de notificações (puxar do topo) ----
-  const openShade = useCallback(() => {
-    setShadeOpen(true);
-    Animated.spring(progress, { toValue: 1, useNativeDriver: true, bounciness: 0, speed: 16 }).start();
-  }, [progress]);
-  const closeShade = useCallback(() => {
-    Animated.timing(progress, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShadeOpen(false));
-  }, [progress]);
-
-  const pull = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, g) =>
-          g.y0 < PULL_ZONE && g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
-        onPanResponderGrant: () => setShadeOpen(true),
-        onPanResponderMove: (_, g) => progress.setValue(Math.max(0, Math.min(1, g.dy / shadeH))),
-        onPanResponderRelease: (_, g) => (g.dy > shadeH * 0.2 || g.vy > 0.6 ? openShade() : closeShade()),
-        onPanResponderTerminate: closeShade,
-      }),
-    [progress, shadeH, openShade, closeShade]
-  );
-
-  // ---- Apps e páginas ----
+  // ---- Apps, dock e páginas ----
   const apps = useMemo(() => allApps.filter((a) => !settings.hiddenPackages.includes(a.packageName)), [allApps, settings.hiddenPackages]);
 
   const autoDock = useMemo(() => {
@@ -101,21 +95,106 @@ function Launcher() {
     return chosen.length ? chosen : autoDock;
   }, [apps, autoDock, settings.dockPackages]);
 
+  /** Apps da tela inicial: a escolha do usuário (em ordem) ou todos que não estão no dock. */
+  const homeApps = useMemo(() => {
+    const pool = [SETTINGS_APP, ...apps];
+    if (settings.homePackages.length) {
+      return settings.homePackages.map((p) => pool.find((a) => a.packageName === p)).filter(Boolean) as InstalledApp[];
+    }
+    const dockSet = new Set(dock.map((a) => a.packageName));
+    return [SETTINGS_APP, ...apps.filter((a) => !dockSet.has(a.packageName))];
+  }, [apps, dock, settings.homePackages]);
+
   const pages = useMemo<Page[]>(() => {
-    const rest = [SETTINGS_APP, ...apps.filter((a) => !dock.includes(a))];
-    const out: Page[] = [];
+    const out: Page[] = [{ key: 'today', kind: 'today' }];
     let i = 0;
     let n = 0;
     do {
       const cap = pageCapacity(height, width, settings, n === 0);
-      out.push({ key: `h${n}`, kind: 'home', apps: rest.slice(i, i + cap), first: n === 0 });
+      out.push({ key: `h${n}`, kind: 'home', apps: homeApps.slice(i, i + cap), first: n === 0 });
       i += cap;
       n++;
-    } while (i < rest.length);
+    } while (i < homeApps.length);
     out.push({ key: 'lib', kind: 'library' });
     return out;
-  }, [apps, dock, height, width, settings]);
+  }, [homeApps, height, width, settings]);
 
+  const goHome = useCallback(() => {
+    listRef.current?.scrollToIndex({ index: 1, animated: settings.animations !== 'none' });
+    setPageIndex(1);
+  }, [settings.animations]);
+
+  // ---- Voltar do Android: sai da edição, depois volta para a página inicial ----
+  const stateRef = useRef({ editing, pageIndex, shadeOpen });
+  stateRef.current = { editing, pageIndex, shadeOpen };
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stateRef.current.editing) setEditing(false);
+      else if (stateRef.current.pageIndex !== 1) goHome();
+      return true; // um launcher nunca "fecha"
+    });
+    return () => sub.remove();
+  }, [goHome]);
+
+  // ---- Central de notificações (puxar do topo) e busca (puxar no meio) ----
+  const openShade = useCallback(() => {
+    setShadeOpen(true);
+    Animated.spring(progress, { toValue: 1, useNativeDriver: true, bounciness: 0, speed: 16 }).start();
+  }, [progress]);
+  const closeShade = useCallback(() => {
+    Animated.timing(progress, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShadeOpen(false));
+  }, [progress]);
+
+  const gesture = useRef<'shade' | 'search' | null>(null);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) => {
+          const vertical = g.dy > 12 && Math.abs(g.dy) > Math.abs(g.dx) * 1.6;
+          if (!vertical || stateRef.current.shadeOpen) return false;
+          if (g.y0 < TOP_INSET + SHADE_ZONE) {
+            gesture.current = 'shade';
+            return true;
+          }
+          const s = settingsRef.current;
+          const page = pagesRef.current[stateRef.current.pageIndex];
+          // na lista a tela rola; lá o gesto de busca ficaria no caminho
+          if (s.pullToSearch && !stateRef.current.editing && page?.kind === 'home' && s.homeLayout !== 'list' && g.y0 < height - 200) {
+            gesture.current = 'search';
+            return true;
+          }
+          return false;
+        },
+        onPanResponderGrant: () => {
+          if (gesture.current === 'shade') setShadeOpen(true);
+        },
+        onPanResponderMove: (_, g) => {
+          if (gesture.current === 'shade') progress.setValue(Math.max(0, Math.min(1, g.dy / shadeH)));
+        },
+        onPanResponderRelease: (_, g) => {
+          if (gesture.current === 'shade') {
+            if (g.dy > shadeH * 0.2 || g.vy > 0.6) openShade();
+            else closeShade();
+          } else if (gesture.current === 'search' && (g.dy > SEARCH_PULL || g.vy > 0.8)) {
+            select();
+            setSearchOpen(true);
+          }
+          gesture.current = null;
+        },
+        onPanResponderTerminate: () => {
+          if (gesture.current === 'shade') closeShade();
+          gesture.current = null;
+        },
+      }),
+    [progress, shadeH, openShade, closeShade, height]
+  );
+
+  // ---- Ações ----
   const open = useCallback(
     (app: InstalledApp) => {
       if (app.packageName === SETTINGS_APP.packageName) {
@@ -132,7 +211,30 @@ function Launcher() {
     if (app.packageName !== SETTINGS_APP.packageName) setMenuApp(app);
   }, []);
 
+  const startEditing = useCallback(() => {
+    setEditing(true);
+  }, []);
+
+  const removeFromHome = useCallback(
+    (app: InstalledApp) => {
+      thud();
+      const seed = settings.homePackages.length ? settings.homePackages : homeApps.map((a) => a.packageName);
+      update({ homePackages: seed.filter((p) => p !== app.packageName) });
+    },
+    [homeApps, settings.homePackages, update]
+  );
+
+  const onHome = menuApp ? homeApps.some((a) => a.packageName === menuApp.packageName) : false;
   const inDock = !!menuApp && dock.some((a) => a.packageName === menuApp.packageName);
+  // "Adicionar" só faz sentido quando o usuário já escolheu os apps da tela inicial
+  const homeState: boolean | null = onHome ? true : settings.homePackages.length && !inDock ? false : null;
+
+  const toggleHome = () => {
+    if (!menuApp) return;
+    if (onHome) removeFromHome(menuApp);
+    else update({ homePackages: [...settings.homePackages, menuApp.packageName] });
+    setMenuApp(null);
+  };
   const toggleDock = () => {
     if (!menuApp) return;
     const current = settings.dockPackages.length ? settings.dockPackages : dock.map((a) => a.packageName);
@@ -145,6 +247,7 @@ function Launcher() {
     update({
       hiddenPackages: [...settings.hiddenPackages, menuApp.packageName],
       dockPackages: settings.dockPackages.filter((p) => p !== menuApp.packageName),
+      homePackages: settings.homePackages.filter((p) => p !== menuApp.packageName),
     });
     setMenuApp(null);
   };
@@ -158,32 +261,61 @@ function Launcher() {
     ]);
   };
 
+  const onHomePage = pages[pageIndex]?.kind === 'home';
+
   return (
-    <View style={styles.root} {...pull.panHandlers}>
+    <View style={styles.root} {...pan.panHandlers}>
       <StatusBar hidden={settings.fullscreen} style="light" />
       <WallpaperView />
       <Animated.FlatList
+        ref={listRef as never}
         data={pages}
-        keyExtractor={(p) => p.key}
+        keyExtractor={(p: Page) => p.key}
         horizontal
         pagingEnabled
+        initialScrollIndex={1}
+        getItemLayout={(_: unknown, index: number) => ({ length: width, offset: width * index, index })}
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
+        onMomentumScrollEnd={(e: { nativeEvent: { contentOffset: { x: number } } }) => setPageIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
         scrollEventThrottle={16}
-        renderItem={({ item }) => (
+        renderItem={({ item }: { item: Page }) => (
           <View style={{ width }}>
-            {item.kind === 'home' ? (
-              <HomePage apps={item.apps} first={item.first} onOpen={open} onLongPress={options} />
+            {item.kind === 'today' ? (
+              <TodayPage apps={apps} onOpen={open} onLongPress={options} onOpenCentral={openShade} />
+            ) : item.kind === 'home' ? (
+              <HomePage apps={item.apps} first={item.first} editing={editing} onOpen={open} onLongPress={options} onRemove={removeFromHome} onEdit={startEditing} />
             ) : (
               <LibraryPage apps={apps} onOpen={open} onLongPress={options} />
             )}
           </View>
         )}
       />
-      {settings.showSearchPill && <SearchPill onPress={() => setSearchOpen(true)} />}
+      {settings.showSearchPill && (
+        // mantém o espaço sempre reservado para a altura das páginas não mudar
+        <View style={{ opacity: onHomePage && !editing ? 1 : 0 }} pointerEvents={onHomePage && !editing ? 'auto' : 'none'}>
+          <SearchPill onPress={() => setSearchOpen(true)} />
+        </View>
+      )}
       <PageDots count={pages.length} scrollX={scrollX} width={width} />
       {settings.showDock && <Dock apps={dock} onOpen={open} onLongPress={options} />}
       <CoraStatusBar />
+
+      {editing && (
+        <MotiView
+          from={{ opacity: 0, translateY: -16 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={spring({ damping: 18 })}
+          style={[styles.editBar, { top: TOP_INSET + 6 }]}
+        >
+          <Text style={{ color: '#fff', fontWeight: '600', fontSize: 14, flex: 1 }}>Toque em − para tirar um app da tela</Text>
+          <Pressable onPress={() => { select(); setEditing(false); }} accessibilityRole="button" accessibilityLabel="Concluir edição" style={[styles.doneBtn, { backgroundColor: settings.accent }]}>
+            <Text style={{ color: '#fff', fontWeight: '700' }}>OK</Text>
+          </Pressable>
+        </MotiView>
+      )}
+
       <NotificationShade
         progress={progress}
         height={shadeH}
@@ -201,6 +333,7 @@ function Launcher() {
         app={menuApp}
         inDock={inDock}
         dockFull={dock.length >= DOCK_MAX}
+        onHome={homeState}
         onClose={() => setMenuApp(null)}
         onOpen={() => {
           const a = menuApp;
@@ -212,11 +345,24 @@ function Launcher() {
           setMenuApp(null);
         }}
         onToggleDock={toggleDock}
+        onToggleHome={toggleHome}
+        onEditHome={() => {
+          setMenuApp(null);
+          goHome();
+          setEditing(true);
+        }}
         onHide={hideApp}
         onUninstall={confirmUninstall}
       />
     </View>
   );
+}
+
+function Root() {
+  const { loaded, settings } = useSettings();
+  if (!loaded) return <View style={styles.root} />;
+  if (!settings.onboarded) return <Onboarding />;
+  return <Launcher />;
 }
 
 export default function App() {
@@ -227,11 +373,16 @@ export default function App() {
     <SettingsProvider>
       {/* Respeita "Remover animações" do Android (acessibilidade) */}
       <ReducedMotionConfig mode={ReduceMotion.System} />
-      <Launcher />
+      <Root />
     </SettingsProvider>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
+  editBar: {
+    position: 'absolute', left: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingLeft: 18, paddingRight: 6, minHeight: 56, borderRadius: 28, backgroundColor: 'rgba(20,20,30,0.85)',
+  },
+  doneBtn: { paddingHorizontal: 22, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

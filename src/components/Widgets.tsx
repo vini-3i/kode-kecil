@@ -20,19 +20,19 @@ function useNow() {
 const greeting = (h: number) => (h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite');
 
 /** Relógio: saudação e data aparecem, depois a hora (cada etapa começa quando a anterior assenta). */
-export function ClockWidget() {
+export function ClockWidget({ big = false }: { big?: boolean } = {}) {
   const { settings } = useSettings();
   const now = useNow();
   const date = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: !settings.status24h });
-  const small = settings.clockStyle === 'compacto';
+  const small = !big && settings.clockStyle === 'compacto';
   return (
-    <View style={[styles.clock, small && { paddingTop: 12, paddingBottom: 10 }]} accessibilityRole="header" accessibilityLabel={`${time}, ${date}`}>
+    <View style={[styles.clock, small && { paddingTop: 12, paddingBottom: 10 }, big && { alignItems: 'flex-start', paddingTop: 10 }]} accessibilityRole="header" accessibilityLabel={`${time}, ${date}`}>
       <Reveal>
         <Text style={styles.date}>{settings.showGreeting ? `${greeting(now.getHours())} · ${date}` : date}</Text>
       </Reveal>
       <Reveal delay={motion.stagger * 2}>
-        <Text style={[styles.time, small && { fontSize: 44, letterSpacing: -1 }]}>{time}</Text>
+        <Text style={[styles.time, small && { fontSize: 44, letterSpacing: -1 }, big && { fontSize: 104, letterSpacing: -5 }]}>{time}</Text>
       </Reveal>
     </View>
   );

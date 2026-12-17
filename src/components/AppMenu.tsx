@@ -11,10 +11,14 @@ type Action = { label: string; icon: IconName; danger?: boolean; onPress: () => 
 export const DOCK_MAX = 5;
 
 /** Menu de contexto (pressionar e segurar um app): ações em uma folha de vidro, com alvos de 52 pt. */
-export function AppMenu({ app, inDock, dockFull, onClose, onOpen, onInfo, onToggleDock, onHide, onUninstall }: {
+export function AppMenu({ app, inDock, dockFull, onHome, onClose, onOpen, onInfo, onToggleDock, onToggleHome, onEditHome, onHide, onUninstall }: {
   app: InstalledApp | null;
   inDock: boolean;
   dockFull: boolean;
+  /** true: está na tela inicial; false: pode ser adicionado; null: não se aplica */
+  onHome: boolean | null;
+  onToggleHome: () => void;
+  onEditHome: () => void;
   onClose: () => void;
   onOpen: () => void;
   onInfo: () => void;
@@ -31,7 +35,11 @@ export function AppMenu({ app, inDock, dockFull, onClose, onOpen, onInfo, onTogg
     ...(inDock || !dockFull
       ? [{ label: inDock ? 'Remover do dock' : 'Adicionar ao dock', icon: 'thumbtack' as IconName, onPress: onToggleDock }]
       : []),
-    { label: 'Ocultar da tela inicial', icon: 'eye-slash', onPress: onHide },
+    ...(onHome === null
+      ? []
+      : [{ label: onHome ? 'Remover da tela inicial' : 'Adicionar à tela inicial', icon: (onHome ? 'circle-minus' : 'circle-plus') as IconName, onPress: onToggleHome }]),
+    { label: 'Editar tela inicial', icon: 'pen-to-square', onPress: onEditHome },
+    { label: 'Ocultar em todo o Cora', icon: 'eye-slash', onPress: onHide },
     { label: 'Desinstalar', icon: 'trash', danger: true, onPress: onUninstall },
   ];
 

@@ -2,6 +2,7 @@ package expo.modules.coralauncher
 
 import android.app.Notification
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
@@ -83,6 +84,22 @@ class CoraLauncherModule : Module() {
       val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       try {
         context.startActivity(intent)
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    // ---------- Tela inicial padrão ----------
+    Function("isDefaultLauncher") {
+      val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+      val res = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+      res?.activityInfo?.packageName == context.packageName
+    }
+
+    Function("openHomeSettings") {
+      try {
+        context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
       } catch (e: Exception) {
         false

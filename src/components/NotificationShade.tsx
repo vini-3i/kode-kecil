@@ -1,12 +1,11 @@
 import { AnimatePresence, MotiView } from 'moti';
 import { Reveal } from './Reveal';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Image, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Image, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
-  CoraNotification, InstalledApp, clearNotifications, dismissNotification, getNotifications,
-  isNotificationAccessGranted, onNotificationsChanged, openNotification, openNotificationAccessSettings,
-  openSystemSettings,
+  InstalledApp, clearNotifications, dismissNotification, openNotification, openNotificationAccessSettings, openSystemSettings,
 } from '../../modules/cora-launcher';
+import { useNotifications } from '../hooks/useNotifications';
 import { useSettings } from '../hooks/useSettings';
 import { select, tap } from '../haptics';
 import { TOP_INSET } from '../layout';
@@ -47,24 +46,8 @@ function timeAgo(t: number) {
 /** Central de notificações do Cora: puxe do topo para baixo. */
 export function NotificationShade({ progress, height, open, apps, onClose, onOpenSettings }: Props) {
   const { glass, settings } = useSettings();
-  const [items, setItems] = useState<CoraNotification[]>([]);
-  const [granted, setGranted] = useState(false);
+  const { items, granted, refresh } = useNotifications();
   const [openCount, setOpenCount] = useState(0);
-
-  const refresh = useCallback(async () => {
-    setGranted(isNotificationAccessGranted());
-    setItems(await getNotifications());
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    const off = onNotificationsChanged(refresh);
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
-    return () => {
-      off();
-      sub.remove();
-    };
-  }, [refresh]);
 
   useEffect(() => {
     if (open) {

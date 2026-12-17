@@ -27,6 +27,8 @@ type Native = {
   uninstallApp(packageName: string): void;
   openSystemSettings(action: string): boolean;
   setImmersive(enabled: boolean): void;
+  isDefaultLauncher(): boolean;
+  openHomeSettings(): boolean;
   isNotificationAccessGranted(): boolean;
   openNotificationAccessSettings(): void;
   getNotifications(): Promise<CoraNotification[]>;
@@ -62,6 +64,8 @@ export const uninstallApp = (pkg: string) => native?.uninstallApp(pkg);
 export const openSystemSettings = (action: string) => native?.openSystemSettings(action) ?? false;
 
 export const setImmersive = (enabled: boolean) => native?.setImmersive(enabled);
+export const isDefaultLauncher = () => native?.isDefaultLauncher() ?? false;
+export const openHomeSettings = () => native?.openHomeSettings() ?? false;
 
 export const isNotificationAccessGranted = () => native?.isNotificationAccessGranted() ?? false;
 export const openNotificationAccessSettings = () => native?.openNotificationAccessSettings();

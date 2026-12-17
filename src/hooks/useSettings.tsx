@@ -8,6 +8,10 @@ export type IconShape = 'squircle' | 'circle' | 'square';
 export type WidgetKind = 'date' | 'day' | 'battery' | 'none';
 export type AppearanceSetting = 'auto' | 'dark' | 'light';
 export type AnimationLevel = 'full' | 'reduced' | 'none';
+export type HomeLayout = 'grid' | 'list' | 'minimal';
+export type IconStyle = 'color' | 'tinted';
+export type TodayWidget = 'battery' | 'day' | 'notifications' | 'frequent' | 'shortcuts';
+export const TODAY_WIDGETS: TodayWidget[] = ['battery', 'day', 'notifications', 'frequent', 'shortcuts'];
 
 export type Settings = {
   // Aparência
@@ -18,7 +22,9 @@ export type Settings = {
   bgColor2: string;
   accent: string;
   blur: boolean;
+  iconStyle: IconStyle;
   // Layout
+  homeLayout: HomeLayout;
   columns: number;
   iconSize: number;
   iconShape: IconShape;
@@ -30,10 +36,15 @@ export type Settings = {
   widgetLeft: WidgetKind;
   widgetRight: WidgetKind;
   // Apps
+  /** apps da tela inicial, em ordem (vazio = todos) */
+  homePackages: string[];
   dockPackages: string[];
   hiddenPackages: string[];
   launchCounts: Record<string, number>;
   librarySort: 'az' | 'usage';
+  libraryCategories: boolean;
+  // Hoje
+  todayWidgets: TodayWidget[];
   // Barra de status do Cora
   fullscreen: boolean;
   status24h: boolean;
@@ -41,18 +52,22 @@ export type Settings = {
   // Movimento e toque
   animations: AnimationLevel;
   haptics: boolean;
+  pullToSearch: boolean;
   // Sistema
   autoUpdate: boolean;
+  onboarded: boolean;
 };
 
 export const DEFAULTS: Settings = {
   appearance: 'auto',
-  wallpaperKey: 'aurora',
+  wallpaperKey: 'meianoite',
   customBg: false,
   bgColor1: '#0A0F2C',
   bgColor2: '#2B1B6B',
   accent: '#7B5CFF',
   blur: true,
+  iconStyle: 'color',
+  homeLayout: 'grid',
   columns: 4,
   iconSize: 58,
   iconShape: 'squircle',
@@ -63,19 +78,25 @@ export const DEFAULTS: Settings = {
   showGreeting: true,
   widgetLeft: 'date',
   widgetRight: 'day',
+  homePackages: [],
   dockPackages: [],
   hiddenPackages: [],
   launchCounts: {},
   librarySort: 'az',
+  libraryCategories: true,
+  todayWidgets: ['battery', 'day', 'notifications', 'frequent', 'shortcuts'],
   fullscreen: true,
   status24h: true,
   showBatteryPct: true,
   animations: 'full',
   haptics: true,
+  pullToSearch: true,
   autoUpdate: true,
+  onboarded: false,
 };
 
-const KEY = 'cora.settings.v4';
+const KEY = 'cora.settings.v5';
+const PREV_KEY = 'cora.settings.v4';
 const OLD_KEY = 'cora.settings.v3';
 
 const ENUMS: Partial<Record<keyof Settings, readonly unknown[]>> = {
@@ -87,6 +108,8 @@ const ENUMS: Partial<Record<keyof Settings, readonly unknown[]>> = {
   librarySort: ['az', 'usage'],
   animations: ['full', 'reduced', 'none'],
   columns: [4, 5, 6],
+  homeLayout: ['grid', 'list', 'minimal'],
+  iconStyle: ['color', 'tinted'],
 };
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -100,7 +123,9 @@ export function sanitize(input: unknown): Partial<Settings> {
     const v = src[key];
     const def = DEFAULTS[key];
     if (Array.isArray(def)) {
-      if (Array.isArray(v) && v.every((x) => typeof x === 'string')) out[key] = v.slice(0, 500);
+      if (!Array.isArray(v) || !v.every((x) => typeof x === 'string')) continue;
+      if (key === 'todayWidgets') out[key] = [...new Set(v)].filter((x) => (TODAY_WIDGETS as string[]).includes(x));
+      else out[key] = v.slice(0, 500);
     } else if (key === 'launchCounts') {
       if (v && typeof v === 'object' && !Array.isArray(v)) {
         const clean: Record<string, number> = {};
@@ -125,6 +150,8 @@ export function sanitize(input: unknown): Partial<Settings> {
 }
 
 type Ctx = {
+  /** true depois de ler as configurações salvas (evita piscar a tela de boas-vindas) */
+  loaded: boolean;
   settings: Settings;
   wallpaper: Wallpaper;
   dark: boolean;
@@ -140,6 +167,7 @@ const SettingsContext = createContext<Ctx | null>(null);
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
+  const [loaded, setLoaded] = useState(false);
   const scheme = useColorScheme();
 
   useEffect(() => {
@@ -150,12 +178,19 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           setSettings({ ...DEFAULTS, ...sanitize(JSON.parse(raw)) });
           return;
         }
+        // v4 → v5: mantém tudo e pula as boas-vindas para quem já usava o Cora.
+        const prev = await AsyncStorage.getItem(PREV_KEY);
+        if (prev) {
+          setSettings(save({ ...DEFAULTS, ...sanitize(JSON.parse(prev)), onboarded: true }));
+          return;
+        }
         // Migração da versão anterior (v3): widgets de data/progresso viraram "esquerdo/direito".
         const old = await AsyncStorage.getItem(OLD_KEY);
         if (old) {
           const o = JSON.parse(old);
           setSettings({
             ...DEFAULTS,
+            onboarded: true,
             ...sanitize(o),
             widgetLeft: o.widgetDay === false ? 'none' : 'date',
             widgetRight: o.widgetProgress === false ? 'none' : 'day',
@@ -163,6 +198,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         // configurações corrompidas: segue com o padrão
+      } finally {
+        setLoaded(true);
       }
     })();
   }, []);
@@ -181,6 +218,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       ? { name: 'Personalizado', colors: [settings.bgColor1, settings.bgColor1, settings.bgColor2], blobs: [{ color: settings.accent, x: 0.8, y: 0.2, size: 0.8 }] }
       : base;
     return {
+      loaded,
       settings,
       wallpaper,
       dark,
@@ -212,7 +250,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         }
       },
     };
-  }, [settings, scheme, save]);
+  }, [settings, scheme, save, loaded]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

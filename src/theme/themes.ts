@@ -7,6 +7,30 @@ export type Wallpaper = {
 };
 
 export const wallpapers: Record<string, Wallpaper> = {
+  meianoite: {
+    name: 'Meia-noite',
+    colors: ['#05060F', '#111735', '#1E1446'],
+    blobs: [
+      { color: '#4F6BFF', x: 0.85, y: 0.1, size: 0.85 },
+      { color: '#9B5CFF', x: 0.1, y: 0.75, size: 0.8 },
+    ],
+  },
+  jade: {
+    name: 'Jade',
+    colors: ['#03110E', '#0B3B32', '#0F5A4A'],
+    blobs: [
+      { color: '#2EE6A8', x: 0.15, y: 0.2, size: 0.8 },
+      { color: '#1C8CFF', x: 0.9, y: 0.85, size: 0.7 },
+    ],
+  },
+  ametista: {
+    name: 'Ametista',
+    colors: ['#12051F', '#3A0F52', '#5E1F6B'],
+    blobs: [
+      { color: '#FF5CC8', x: 0.85, y: 0.25, size: 0.8 },
+      { color: '#6B5CFF', x: 0.15, y: 0.8, size: 0.85 },
+    ],
+  },
   aurora: {
     name: 'Aurora',
     colors: ['#0A0F2C', '#2B1B6B', '#0E3B5C'],

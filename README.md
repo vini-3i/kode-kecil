@@ -3,13 +3,19 @@
 Launcher Android (React Native + Expo) com visual inspirado no iOS. Não substitui o Android: roda por cima, como tela inicial.
 
 ## Recursos
-- Tela inicial com relógio, saudação, widgets (data, dia, bateria), grade de ícones e dock editável (até 5 apps)
-- Busca rápida (mais usados quando vazia), Biblioteca A–Z ou por uso, apps ocultos
-- Menu ao pressionar e segurar um app: abrir, informações, dock, ocultar, desinstalar
-- Tela cheia com barra de status própria; central de notificações própria (puxe do topo)
-- Ajustes completos: tema automático/claro/escuro, papel de parede e cores, layout, animações, vibração, backup (exportar/importar)
+- **Três painéis**: Hoje (à esquerda), tela inicial e Biblioteca (à direita)
+- **Tela inicial em 3 layouts**: Grade (páginas de ícones, relógio e widgets), Lista (nomes grandes) e Minimal (relógio enorme e poucos favoritos)
+- **Modo de edição**: pressione e segure um espaço vazio; os ícones tremem e o botão − tira o app da tela inicial
+- **Painel Hoje**: saudação, bateria, progresso do dia, resumo das notificações, mais usados e atalhos do sistema (cada widget pode ser ligado ou desligado)
+- **Biblioteca inteligente**: apps agrupados sozinhos por categoria (Mensagens, Social, Jogos…), ou lista A–Z / por uso, com busca
+- **Gestos**: puxe do topo para a central de notificações; puxe no meio da tela para buscar; Voltar sai da edição e retorna à tela inicial
+- **Boas-vindas** no primeiro uso: layout, papel de parede, cor de destaque, estilo dos ícones e permissões
+- **Ajustes** em páginas (como no iOS): Aparência, Tela inicial, Dock e apps, Hoje, Biblioteca, Gestos e movimento, Barra de status, Notificações, Backup, Atualizações, Sobre
+- Ícones coloridos ou "com tom" (pintados com a cor de destaque); formatos arredondado, círculo ou quadrado
+- Menu ao pressionar e segurar um app: abrir, informações, tela inicial, dock, editar, ocultar, desinstalar
+- Tela cheia com barra de status própria; central de notificações própria
 - Atualização pelo GitHub: cada push gera uma release `build-N`; o app verifica ao abrir
-- Relatório de falhas: se o app fechar, a próxima abertura mostra o erro (e Ajustes → Diagnóstico guarda o último)
+- Relatório de falhas: se o app fechar, a próxima abertura mostra o erro (e Ajustes → Sobre guarda o último)
 
 ## Estrutura
 - `modules/cora-launcher`: módulo nativo Kotlin (apps, notificações, tela cheia, instalação de atualização, registro de falhas)
