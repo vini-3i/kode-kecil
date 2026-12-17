@@ -18,7 +18,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      - name: Aceitar licenças do Android SDK (já instalado no runner)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
       - name: Build release APK (assinado com a chave de debug, instalável para teste)
