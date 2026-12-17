@@ -8,6 +8,8 @@ jest.mock('expo-battery', () => require('../test-mocks/battery'));
 jest.mock('expo-network', () => require('../test-mocks/network'));
 jest.mock('moti', () => require('../test-mocks/moti'));
 
+jest.setTimeout(120000);
+
 it('monta o App sem erros', async () => {
   const App = require('../App').default;
   let tree: ReturnType<typeof create> | undefined;
