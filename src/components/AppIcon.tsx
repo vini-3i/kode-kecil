@@ -1,5 +1,5 @@
-import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { InstalledApp } from '../../modules/cora-launcher';
 import { useSettings } from '../hooks/useSettings';
 
@@ -11,38 +11,49 @@ type Props = {
   onLongPress?: (app: InstalledApp) => void;
 };
 
+// Cores estáveis para o ícone de demonstração.
+const PALETTE = ['#FF6B6B', '#FFA94D', '#FFD43B', '#51CF66', '#22B8CF', '#4C6EF5', '#9775FA', '#F06595'];
+const colorFor = (s: string) => PALETTE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
+
 export function AppIcon({ app, size = 60, showLabel = true, onPress, onLongPress }: Props) {
-  const { theme } = useSettings();
+  const { settings } = useSettings();
+  const scale = useRef(new Animated.Value(1)).current;
+  const radius = size * 0.225; // proporção do "squircle" do iOS
+
+  const to = (v: number) => Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+
   return (
     <Pressable
       style={styles.wrap}
+      onPressIn={() => to(0.88)}
+      onPressOut={() => to(1)}
       onPress={() => onPress(app)}
       onLongPress={() => onLongPress?.(app)}
       accessibilityLabel={app.label}
     >
-      {app.icon ? (
-        <Image
-          source={{ uri: `data:image/png;base64,${app.icon}` }}
-          style={{ width: size, height: size, borderRadius: size * 0.26 }}
-        />
-      ) : (
-        <View
-          style={{
-            width: size,
-            height: size,
-            borderRadius: size * 0.26,
-            backgroundColor: theme.accent,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text style={{ color: '#fff', fontSize: size * 0.42, fontWeight: '700' }}>
-            {app.label.charAt(0)}
-          </Text>
-        </View>
-      )}
-      {showLabel && (
-        <Text numberOfLines={1} style={[styles.label, { color: theme.text }]}>
+      <Animated.View style={[styles.shadow, { borderRadius: radius, transform: [{ scale }] }]}>
+        {app.icon ? (
+          <Image
+            source={{ uri: `data:image/png;base64,${app.icon}` }}
+            style={{ width: size, height: size, borderRadius: radius }}
+          />
+        ) : (
+          <View
+            style={{
+              width: size,
+              height: size,
+              borderRadius: radius,
+              backgroundColor: colorFor(app.label),
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text style={{ color: '#fff', fontSize: size * 0.44, fontWeight: '700' }}>{app.label.charAt(0)}</Text>
+          </View>
+        )}
+      </Animated.View>
+      {showLabel && settings.showLabels && (
+        <Text numberOfLines={1} style={styles.label}>
           {app.label}
         </Text>
       )}
@@ -52,5 +63,21 @@ export function AppIcon({ app, size = 60, showLabel = true, onPress, onLongPress
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', flex: 1, paddingVertical: 8 },
-  label: { fontSize: 12, marginTop: 6, maxWidth: 80 },
+  shadow: {
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  label: {
+    color: '#fff',
+    fontSize: 11.5,
+    fontWeight: '500',
+    marginTop: 6,
+    maxWidth: 78,
+    textShadowColor: 'rgba(0,0,0,0.45)',
+    textShadowRadius: 4,
+    textShadowOffset: { width: 0, height: 1 },
+  },
 });

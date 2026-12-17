@@ -2,10 +2,10 @@
   "expo": {
     "name": "Cora Launcher",
     "slug": "cora-launcher",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "plugins": ["./plugins/withLauncherIntent"],
     "android": {
       "package": "dev.kodekecil.cora",

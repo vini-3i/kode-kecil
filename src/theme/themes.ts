@@ -1,35 +1,49 @@
-export type Theme = {
+export type Wallpaper = {
   name: string;
-  background: string[];
-  surface: string;
-  surfaceStrong: string;
-  text: string;
-  textMuted: string;
-  accent: string;
-  statusBar: 'light' | 'dark';
+  /** gradiente principal */
+  colors: [string, string, string];
+  /** manchas de luz (efeito "mesh") */
+  blobs: { color: string; x: number; y: number; size: number }[];
 };
 
-export const themes: Record<string, Theme> = {
-  noite: {
-    name: 'Cora Noite',
-    background: ['#0B0B12', '#1A1030'],
-    surface: 'rgba(255,255,255,0.08)',
-    surfaceStrong: 'rgba(255,255,255,0.16)',
-    text: '#FFFFFF',
-    textMuted: 'rgba(255,255,255,0.6)',
-    accent: '#8B7CFF',
-    statusBar: 'light',
-  },
+export const wallpapers: Record<string, Wallpaper> = {
   aurora: {
-    name: 'Cora Aurora',
-    background: ['#E8F1FF', '#F6E9FF'],
-    surface: 'rgba(0,0,0,0.05)',
-    surfaceStrong: 'rgba(0,0,0,0.10)',
-    text: '#14141F',
-    textMuted: 'rgba(20,20,31,0.55)',
-    accent: '#5B4BFF',
-    statusBar: 'dark',
+    name: 'Aurora',
+    colors: ['#0A0F2C', '#2B1B6B', '#0E3B5C'],
+    blobs: [
+      { color: '#7B5CFF', x: 0.1, y: 0.15, size: 0.9 },
+      { color: '#18C5D8', x: 0.9, y: 0.7, size: 0.8 },
+    ],
+  },
+  por_do_sol: {
+    name: 'Pôr do sol',
+    colors: ['#2A0F2E', '#8A2F5B', '#E8744F'],
+    blobs: [
+      { color: '#FFB347', x: 0.8, y: 0.85, size: 0.9 },
+      { color: '#FF4F8B', x: 0.1, y: 0.2, size: 0.7 },
+    ],
+  },
+  oceano: {
+    name: 'Oceano',
+    colors: ['#04141F', '#0B4A6F', '#17A2A2'],
+    blobs: [
+      { color: '#37D6C4', x: 0.15, y: 0.8, size: 0.8 },
+      { color: '#2F7BFF', x: 0.85, y: 0.2, size: 0.8 },
+    ],
+  },
+  grafite: {
+    name: 'Grafite',
+    colors: ['#0D0D10', '#1B1C22', '#2A2B33'],
+    blobs: [{ color: '#5A5F7A', x: 0.8, y: 0.2, size: 0.8 }],
+  },
+  nuvem: {
+    name: 'Nuvem',
+    colors: ['#DCE8FF', '#EBDDFF', '#FFE3EE'],
+    blobs: [
+      { color: '#B8CCFF', x: 0.2, y: 0.2, size: 0.8 },
+      { color: '#FFC6DD', x: 0.85, y: 0.8, size: 0.8 },
+    ],
   },
 };
 
-export type ThemeKey = keyof typeof themes;
+export type Appearance = 'dark' | 'light';
