@@ -36,8 +36,8 @@ export function HomePage({ apps, first, onOpen, onLongPress }: Props) {
       )}
       {rows.map((row, i) => (
         <View key={i} style={styles.row}>
-          {row.map((a) => (
-            <AppIcon key={a.packageName} app={a} size={settings.iconSize} onPress={onOpen} onLongPress={onLongPress} />
+          {row.map((a, j) => (
+            <AppIcon key={a.packageName} app={a} index={i * cols + j} size={settings.iconSize} onPress={onOpen} onLongPress={onLongPress} />
           ))}
           {Array.from({ length: cols - row.length }, (_, k) => (
             <View key={`e${k}`} style={{ flex: 1 }} />

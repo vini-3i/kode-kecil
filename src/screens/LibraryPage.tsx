@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SectionList, View } from 'react-native';
 import { InstalledApp } from '../../modules/cora-launcher';
 import { AppIcon } from '../components/AppIcon';
 import { Glass } from '../components/Glass';
+import { Icon } from '../components/Icon';
+import { Text, TextInput } from '../components/Text';
 import { useSettings } from '../hooks/useSettings';
+import { TOP_INSET } from '../layout';
 
 type Props = {
   apps: InstalledApp[];
@@ -11,7 +14,7 @@ type Props = {
   onLongPress: (a: InstalledApp) => void;
 };
 
-/** Biblioteca de apps: busca + lista alfabética em seções, como a App Library do iOS. */
+/** Biblioteca: busca + lista alfabética em seções (Lei de Hick: filtrar reduz o número de opções). */
 export function LibraryPage({ apps, onOpen, onLongPress }: Props) {
   const { glass } = useSettings();
   const [query, setQuery] = useState('');
@@ -28,28 +31,36 @@ export function LibraryPage({ apps, onOpen, onLongPress }: Props) {
   }, [apps, query]);
 
   return (
-    <View style={styles.page}>
-      <Text style={styles.title}>Biblioteca</Text>
-      <Glass radius={16} style={styles.searchBox}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Buscar apps"
-          placeholderTextColor={glass.muted}
-          style={[styles.search, { color: glass.text }]}
-        />
+    <View className="flex-1 px-5" style={{ paddingTop: TOP_INSET + 24 }}>
+      <Text className="text-display text-white mb-4" style={{ fontWeight: '700' }}>Biblioteca</Text>
+      <Glass radius={16} style={{ marginBottom: 8 }}>
+        <View className="flex-row items-center px-4" style={{ minHeight: 48 }}>
+          <Icon name="magnifying-glass" size={15} color={glass.muted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Buscar apps"
+            placeholderTextColor={glass.muted}
+            accessibilityLabel="Buscar apps"
+            style={{ flex: 1, color: glass.text, fontSize: 16, paddingVertical: 12, marginLeft: 10 }}
+          />
+        </View>
       </Glass>
       <SectionList
         sections={sections}
         keyExtractor={(a) => a.packageName}
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingBottom: 30 }}
-        renderSectionHeader={({ section }) => <Text style={styles.header}>{section.title}</Text>}
+        contentContainerStyle={{ paddingBottom: 140 }}
+        renderSectionHeader={({ section }) => (
+          <Text className="text-footnote mt-4 mb-1" style={{ color: 'rgba(255,255,255,0.7)', fontWeight: '700' }}>{section.title}</Text>
+        )}
         renderItem={({ item }) => (
-          <View style={styles.item}>
-            <AppIcon app={item} size={44} showLabel={false} onPress={onOpen} onLongPress={onLongPress} />
-            <Text style={styles.name} onPress={() => onOpen(item)}>
+          <View className="flex-row items-center" style={{ gap: 14 }}>
+            <View style={{ width: 52 }}>
+              <AppIcon app={item} size={44} showLabel={false} fill={false} onPress={onOpen} onLongPress={onLongPress} />
+            </View>
+            <Text className="flex-1 text-headline text-white py-2" style={{ fontWeight: '500' }} onPress={() => onOpen(item)}>
               {item.label}
             </Text>
           </View>
@@ -58,13 +69,3 @@ export function LibraryPage({ apps, onOpen, onLongPress }: Props) {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, paddingTop: 72, paddingHorizontal: 20 },
-  title: { color: '#fff', fontSize: 32, fontWeight: '700', marginBottom: 12 },
-  searchBox: { marginBottom: 8 },
-  search: { fontSize: 16, paddingHorizontal: 16, paddingVertical: 12 },
-  header: { color: 'rgba(255,255,255,0.7)', fontSize: 13, fontWeight: '700', marginTop: 16, marginBottom: 4 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  name: { color: '#fff', fontSize: 17, fontWeight: '500', flex: 1, paddingVertical: 8 },
-});

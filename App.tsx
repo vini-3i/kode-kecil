@@ -1,4 +1,9 @@
+import './global.css';
+import { FontAwesome6 } from '@expo/vector-icons';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
+import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, AppState, PanResponder, StyleSheet, View, useWindowDimensions } from 'react-native';
 import {
@@ -17,7 +22,7 @@ import { SettingsApp } from './src/screens/SettingsApp';
 import { checkForUpdate } from './src/updater';
 
 const DOCK_HINTS = ['phone', 'telefone', 'dialer', 'messag', 'mensagen', 'camera', 'câmera', 'chrome', 'browser', 'navegador'];
-const SETTINGS_APP: InstalledApp = { packageName: 'cora.settings', label: 'Ajustes', icon: '', glyph: '⚙️' };
+const SETTINGS_APP: InstalledApp = { packageName: 'cora.settings', label: 'Ajustes', icon: '', glyph: 'gear' };
 const PULL_ZONE = 140; // altura (px) do topo de onde o gesto de puxar começa
 
 type Page = { key: string; kind: 'home'; apps: InstalledApp[]; first: boolean } | { key: string; kind: 'library' };
@@ -154,8 +159,13 @@ function Launcher() {
 }
 
 export default function App() {
+  // Carrega Inter e os ícones Font Awesome antes de mostrar a interface (evita troca de fonte/ícone vazio).
+  const [ready] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, ...FontAwesome6.font });
+  if (!ready) return <View style={styles.root} />;
   return (
     <SettingsProvider>
+      {/* Respeita "Remover animações" do Android (acessibilidade) */}
+      <ReducedMotionConfig mode={ReduceMotion.System} />
       <Launcher />
     </SettingsProvider>
   );

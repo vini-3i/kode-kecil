@@ -1,10 +1,15 @@
+import { MotiView } from 'moti';
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import {
   downloadAndInstall, getVersionInfo, isNativeAvailable, isNotificationAccessGranted,
   onDownloadProgress, openNotificationAccessSettings,
 } from '../../modules/cora-launcher';
 import { Glass } from '../components/Glass';
+import { Icon, IconName } from '../components/Icon';
+import { Text, TextInput } from '../components/Text';
+import { select, tap } from '../haptics';
+import { spring } from '../theme/tokens';
 import { WallpaperView } from '../components/Wallpaper';
 import { DEFAULTS, IconShape, Settings, useSettings } from '../hooks/useSettings';
 import { TOP_INSET } from '../layout';
@@ -25,25 +30,33 @@ const PRESETS: { name: string; patch: Partial<Settings> }[] = [
 
 const isHex = (s: string) => /^#[0-9a-f]{6}$/i.test(s);
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const { glass } = useSettings();
+function Section({ title, icon, index, children }: { title: string; icon: IconName; index: number; children: React.ReactNode }) {
+  const { glass, settings } = useSettings();
   return (
-    <View style={{ marginBottom: 22 }}>
-      <Text style={[styles.sectionTitle, { color: glass.muted }]}>{title.toUpperCase()}</Text>
+    <MotiView
+      from={{ opacity: 0, translateY: 20 }}
+      animate={{ opacity: 1, translateY: 0 }}
+      transition={spring({ damping: 20, delay: 80 + index * 60 })}
+      className="mb-6"
+    >
+      <View className="flex-row items-center mb-2 ml-1.5" style={{ gap: 8 }}>
+        <Icon name={icon} size={12} color={settings.accent} />
+        <Text className="text-caption" style={{ color: glass.muted, fontWeight: '700', letterSpacing: 1.2 }}>{title.toUpperCase()}</Text>
+      </View>
       <Glass radius={22}>
-        <View style={{ padding: 6 }}>{children}</View>
+        <View className="p-1.5">{children}</View>
       </Glass>
-    </View>
+    </MotiView>
   );
 }
 
 function Row({ label, children, hint }: { label: string; children?: React.ReactNode; hint?: string }) {
   const { glass } = useSettings();
   return (
-    <View style={styles.row}>
-      <View style={{ flex: 1, paddingRight: 10 }}>
-        <Text style={[styles.rowLabel, { color: glass.text }]}>{label}</Text>
-        {!!hint && <Text style={{ color: glass.muted, fontSize: 12, marginTop: 2 }}>{hint}</Text>}
+    <View className="flex-row items-center px-3.5 py-2.5" style={{ minHeight: 52 }}>
+      <View className="flex-1 pr-2.5">
+        <Text className="text-body" style={{ color: glass.text, fontWeight: '500' }}>{label}</Text>
+        {!!hint && <Text className="text-caption mt-0.5" style={{ color: glass.muted }}>{hint}</Text>}
       </View>
       {children}
     </View>
@@ -54,7 +67,7 @@ function Toggle({ label, value, onChange, hint }: { label: string; value: boolea
   const { settings } = useSettings();
   return (
     <Row label={label} hint={hint}>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: settings.accent }} />
+      <Switch value={value} onValueChange={(v) => { select(); onChange(v); }} trackColor={{ true: settings.accent }} accessibilityLabel={label} />
     </Row>
   );
 }
@@ -62,12 +75,19 @@ function Toggle({ label, value, onChange, hint }: { label: string; value: boolea
 function Segmented<T extends string | number>({ options, value, onChange }: { options: { label: string; value: T }[]; value: T; onChange: (v: T) => void }) {
   const { glass, settings } = useSettings();
   return (
-    <View style={styles.seg}>
+    <View className="flex-row" style={{ gap: 6 }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable key={String(o.value)} onPress={() => onChange(o.value)} style={[styles.segItem, { borderColor: glass.border, backgroundColor: on ? settings.accent : 'transparent' }]}>
-            <Text style={{ color: on ? '#fff' : glass.text, fontWeight: '600' }}>{o.label}</Text>
+          <Pressable
+            key={String(o.value)}
+            onPress={() => { select(); onChange(o.value); }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            className="items-center justify-center rounded-xl border px-3"
+            style={{ minHeight: 44, minWidth: 44, borderColor: glass.border, backgroundColor: on ? settings.accent : 'transparent' }}
+          >
+            <Text className="text-body" style={{ color: on ? '#fff' : glass.text, fontWeight: '600' }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -148,23 +168,23 @@ export function SettingsApp({ visible, onClose }: { visible: boolean; onClose: (
         <WallpaperView />
         <View style={[styles.header, { paddingTop: TOP_INSET + 10 }]}>
           <Text style={[styles.title, { color: '#fff' }]}>Ajustes do Cora</Text>
-          <Pressable onPress={onClose} style={[styles.done, { backgroundColor: settings.accent }]}>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar ajustes" style={[styles.done, { backgroundColor: settings.accent }]}>
             <Text style={{ color: '#fff', fontWeight: '700' }}>OK</Text>
           </Pressable>
         </View>
 
         <ScrollView contentContainerStyle={styles.content}>
-          <Section title="Estilos prontos">
+          <Section title="Estilos prontos" icon="wand-magic-sparkles" index={0}>
             <View style={styles.presets}>
               {PRESETS.map((p) => (
-                <Pressable key={p.name} onPress={() => update(p.patch)} style={[styles.preset, { borderColor: glass.border }]}>
+                <Pressable key={p.name} onPress={() => { tap(); update(p.patch); }} style={[styles.preset, { borderColor: glass.border }]}>
                   <Text style={{ color: glass.text, fontWeight: '600' }}>{p.name}</Text>
                 </Pressable>
               ))}
             </View>
           </Section>
 
-          <Section title="Aparência">
+          <Section title="Aparência" icon="palette" index={1}>
             <Row label="Tema">
               <Segmented value={settings.appearance} onChange={(v) => update({ appearance: v })} options={[{ label: 'Escuro', value: 'dark' }, { label: 'Claro', value: 'light' }]} />
             </Row>
@@ -173,7 +193,7 @@ export function SettingsApp({ visible, onClose }: { visible: boolean; onClose: (
               {Object.entries(wallpapers).map(([k, w]) => (
                 <Pressable
                   key={k}
-                  onPress={() => update({ wallpaperKey: k, customBg: false })}
+                  onPress={() => { select(); update({ wallpaperKey: k, customBg: false }); }}
                   style={[styles.swatch, { backgroundColor: w.colors[1], borderColor: !settings.customBg && settings.wallpaperKey === k ? glass.text : 'transparent' }]}
                 />
               ))}
@@ -195,7 +215,7 @@ export function SettingsApp({ visible, onClose }: { visible: boolean; onClose: (
             <Row label="Cor de destaque" />
             <View style={styles.swatches}>
               {ACCENTS.map((c) => (
-                <Pressable key={c} onPress={() => update({ accent: c })} style={[styles.swatch, { backgroundColor: c, borderColor: settings.accent === c ? glass.text : 'transparent' }]} />
+                <Pressable key={c} onPress={() => { select(); update({ accent: c }); }} style={[styles.swatch, { backgroundColor: c, borderColor: settings.accent === c ? glass.text : 'transparent' }]} />
               ))}
             </View>
             <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}>
@@ -203,7 +223,7 @@ export function SettingsApp({ visible, onClose }: { visible: boolean; onClose: (
             </View>
           </Section>
 
-          <Section title="Layout">
+          <Section title="Layout" icon="table-cells-large" index={2}>
             <Row label="Colunas">
               <Segmented value={settings.columns} onChange={(v) => update({ columns: v })} options={[{ label: '4', value: 4 }, { label: '5', value: 5 }, { label: '6', value: 6 }]} />
             </Row>
@@ -222,13 +242,13 @@ export function SettingsApp({ visible, onClose }: { visible: boolean; onClose: (
             <Toggle label="Widget de progresso do dia" value={settings.widgetProgress} onChange={(v) => update({ widgetProgress: v })} />
           </Section>
 
-          <Section title="Barra de status">
+          <Section title="Barra de status" icon="mobile-screen" index={3}>
             <Toggle label="Tela cheia" hint="Esconde a barra e os botões do Android; o Cora mostra a própria barra." value={settings.fullscreen} onChange={(v) => update({ fullscreen: v })} />
             <Toggle label="Relógio 24 horas" value={settings.status24h} onChange={(v) => update({ status24h: v })} />
             <Toggle label="Porcentagem da bateria" value={settings.showBatteryPct} onChange={(v) => update({ showBatteryPct: v })} />
           </Section>
 
-          <Section title="Notificações">
+          <Section title="Notificações" icon="bell" index={4}>
             <Row label="Acesso a notificações" hint={access ? 'Ativado: puxe do topo para ver.' : 'Necessário para a central de notificações do Cora.'}>
               <Pressable onPress={openNotificationAccessSettings} style={[styles.btn, { borderColor: glass.border }]}>
                 <Text style={{ color: glass.text, fontWeight: '600' }}>{access ? 'Gerenciar' : 'Ativar'}</Text>
@@ -236,7 +256,7 @@ export function SettingsApp({ visible, onClose }: { visible: boolean; onClose: (
             </Row>
           </Section>
 
-          <Section title="Atualizações">
+          <Section title="Atualizações" icon="cloud-arrow-down" index={5}>
             <Row label={`Versão ${version.versionName} (build ${version.versionCode})`} hint={`Fonte: github.com/${REPO}`} />
             <Toggle label="Verificar ao abrir" value={settings.autoUpdate} onChange={(v) => update({ autoUpdate: v })} />
             <Row label="Buscar atualização agora" hint={status || undefined}>
@@ -257,8 +277,8 @@ export function SettingsApp({ visible, onClose }: { visible: boolean; onClose: (
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 10 },
-  title: { fontSize: 28, fontWeight: '700' },
-  done: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16 },
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
+  done: { paddingHorizontal: 20, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
   content: { padding: 16, paddingBottom: 60 },
   sectionTitle: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, marginBottom: 8, marginLeft: 6 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, minHeight: 48 },
@@ -266,10 +286,10 @@ const styles = StyleSheet.create({
   seg: { flexDirection: 'row', gap: 6 },
   segItem: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, borderWidth: 1 },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 14, paddingBottom: 10 },
-  swatch: { width: 38, height: 38, borderRadius: 19, borderWidth: 3 },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3 },
   presets: { flexDirection: 'row', gap: 8, padding: 8 },
-  preset: { flex: 1, paddingVertical: 14, borderRadius: 16, borderWidth: 1, alignItems: 'center' },
-  btn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, borderWidth: 1 },
+  preset: { flex: 1, minHeight: 52, justifyContent: 'center', borderRadius: 16, borderWidth: 1, alignItems: 'center' },
+  btn: { paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   mini: { fontSize: 12, marginTop: 10, marginBottom: 6 },
   hexRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   hexSwatch: { width: 34, height: 34, borderRadius: 10, borderWidth: 1 },

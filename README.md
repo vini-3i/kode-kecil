@@ -24,3 +24,11 @@ npx expo run:android
 
 Depois, no Android: Configurações → Apps → App padrão de início → Cora Launcher.
 Sem o módulo nativo (ex.: bundler sem build), o app entra em modo demonstração com apps de exemplo.
+
+## Design
+Veja [docs/UX-LAWS.md](docs/UX-LAWS.md) para as leis de UX/UI aplicadas e as ferramentas usadas
+(NativeWind, Moti/Reanimated, Font Awesome 6, Inter).
+
+## Atualizações
+Cada push na branch de desenvolvimento gera uma release `build-N` no GitHub com o APK.
+O app consulta a última release ao abrir e oferece a atualização.
