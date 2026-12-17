@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
   <!-- Android 11+: permite listar apps com ícone de lançamento -->
   <queries>
     <intent>
@@ -6,4 +8,28 @@
       <category android:name="android.intent.category.LAUNCHER" />
     </intent>
   </queries>
+
+  <application>
+    <!-- Lê as notificações do sistema para a central de notificações do Cora -->
+    <service
+      android:name="expo.modules.coralauncher.CoraNotificationService"
+      android:label="Cora Launcher"
+      android:exported="true"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+
+    <!-- Entrega o APK baixado ao instalador do sistema (atualização automática) -->
+    <provider
+      android:name="expo.modules.coralauncher.CoraFileProvider"
+      android:authorities="${applicationId}.coraupdate"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/cora_file_paths" />
+    </provider>
+  </application>
 </manifest>

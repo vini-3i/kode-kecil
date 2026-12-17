@@ -5,6 +5,12 @@ on:
     branches: [claude/react-native-app-ideas-6j14sn]
   workflow_dispatch:
 
+permissions:
+  contents: write # necessário para publicar a release
+
+env:
+  VERSION_CODE: ${{ github.run_number }}
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -22,10 +28,22 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
-      - name: Build release APK (assinado com a chave de debug, instalável para teste)
+      - name: Build release APK (assinado com a chave de debug do template, estável entre builds)
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Preparar APK
+        run: cp android/app/build/outputs/apk/release/*.apk cora-launcher.apk
       - uses: actions/upload-artifact@v4
         with:
           name: cora-launcher-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: cora-launcher.apk
+      - name: Publicar release (o app baixa a atualização daqui)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          gh release create "build-${{ github.run_number }}" cora-launcher.apk \
+            --title "Cora Launcher build ${{ github.run_number }}" \
+            --notes "${COMMIT_MSG:-Build automático}" \
+            --target "${{ github.sha }}" \
+            --latest

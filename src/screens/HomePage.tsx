@@ -3,9 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { InstalledApp } from '../../modules/cora-launcher';
 import { AppIcon } from '../components/AppIcon';
 import { ClockWidget, DayWidget, ProgressWidget } from '../components/Widgets';
-import { useSettings } from '../hooks/useSettings';
-
-export const COLS = 4;
+import { Settings, useSettings } from '../hooks/useSettings';
+import { TOP_INSET } from '../layout';
 
 type Props = {
   apps: InstalledApp[];
@@ -14,21 +13,25 @@ type Props = {
   onLongPress: (a: InstalledApp) => void;
 };
 
-/** Uma página da tela inicial: grade de ícones (e widgets na primeira). */
+const hasWidgets = (s: Settings) => s.widgetDay || s.widgetProgress;
+
 export function HomePage({ apps, first, onOpen, onLongPress }: Props) {
   const { settings } = useSettings();
+  const cols = settings.columns;
   const rows: InstalledApp[][] = [];
-  for (let i = 0; i < apps.length; i += COLS) rows.push(apps.slice(i, i + COLS));
+  for (let i = 0; i < apps.length; i += cols) rows.push(apps.slice(i, i + cols));
 
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, { paddingTop: TOP_INSET + 8 }]}>
       {first && (
         <>
           <ClockWidget />
-          <View style={styles.widgets}>
-            <DayWidget />
-            <ProgressWidget />
-          </View>
+          {hasWidgets(settings) && (
+            <View style={styles.widgets}>
+              {settings.widgetDay ? <DayWidget /> : <View style={{ flex: 1 }} />}
+              {settings.widgetProgress ? <ProgressWidget /> : <View style={{ flex: 1 }} />}
+            </View>
+          )}
         </>
       )}
       {rows.map((row, i) => (
@@ -36,7 +39,7 @@ export function HomePage({ apps, first, onOpen, onLongPress }: Props) {
           {row.map((a) => (
             <AppIcon key={a.packageName} app={a} size={settings.iconSize} onPress={onOpen} onLongPress={onLongPress} />
           ))}
-          {Array.from({ length: COLS - row.length }, (_, k) => (
+          {Array.from({ length: cols - row.length }, (_, k) => (
             <View key={`e${k}`} style={{ flex: 1 }} />
           ))}
         </View>
@@ -45,15 +48,20 @@ export function HomePage({ apps, first, onOpen, onLongPress }: Props) {
   );
 }
 
-/** Quantos ícones cabem por página (a primeira tem menos por causa dos widgets). */
-export function pageCapacity(height: number, iconSize: number, first: boolean) {
-  const rowH = iconSize + 38;
-  const reserved = first ? 400 : 150; // status bar, relógio/widgets, dock e pontos
-  return Math.max(1, Math.floor((height - reserved) / rowH)) * COLS;
+/** Quantos ícones cabem por página (a primeira tem menos por causa do relógio e dos widgets). */
+export function pageCapacity(height: number, width: number, s: Settings, first: boolean) {
+  const rowH = s.iconSize + 38;
+  const bottom = (s.showDock ? 106 : 20) + 28; // dock + pontos
+  let top = TOP_INSET + 8;
+  if (first) {
+    top += s.clockStyle === 'compacto' ? 100 : 160;
+    if (hasWidgets(s)) top += (width - 20 - 16 - 12) / 2 + 14;
+  }
+  return Math.max(1, Math.floor((height - top - bottom) / rowH)) * s.columns;
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, paddingTop: 44, paddingHorizontal: 10 },
+  page: { flex: 1, paddingHorizontal: 10 },
   widgets: { flexDirection: 'row', gap: 12, paddingHorizontal: 8, marginBottom: 14 },
   row: { flexDirection: 'row' },
 });

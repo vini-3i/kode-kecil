@@ -11,14 +11,14 @@ type Props = {
   onLongPress?: (app: InstalledApp) => void;
 };
 
-// Cores estáveis para o ícone de demonstração.
 const PALETTE = ['#FF6B6B', '#FFA94D', '#FFD43B', '#51CF66', '#22B8CF', '#4C6EF5', '#9775FA', '#F06595'];
 const colorFor = (s: string) => PALETTE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
+const RADIUS = { squircle: 0.225, circle: 0.5, square: 0.08 };
 
 export function AppIcon({ app, size = 60, showLabel = true, onPress, onLongPress }: Props) {
   const { settings } = useSettings();
   const scale = useRef(new Animated.Value(1)).current;
-  const radius = size * 0.225; // proporção do "squircle" do iOS
+  const radius = size * RADIUS[settings.iconShape];
 
   const to = (v: number) => Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
 
@@ -43,12 +43,12 @@ export function AppIcon({ app, size = 60, showLabel = true, onPress, onLongPress
               width: size,
               height: size,
               borderRadius: radius,
-              backgroundColor: colorFor(app.label),
+              backgroundColor: app.glyph ? settings.accent : colorFor(app.label),
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Text style={{ color: '#fff', fontSize: size * 0.44, fontWeight: '700' }}>{app.label.charAt(0)}</Text>
+            <Text style={{ color: '#fff', fontSize: size * 0.44, fontWeight: '700' }}>{app.glyph ?? app.label.charAt(0)}</Text>
           </View>
         )}
       </Animated.View>

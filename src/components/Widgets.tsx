@@ -12,25 +12,23 @@ function useNow() {
   return now;
 }
 
-/** Relógio grande e discreto, no topo da tela inicial. */
 export function ClockWidget() {
+  const { settings } = useSettings();
   const now = useNow();
   const date = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: !settings.status24h });
+  const small = settings.clockStyle === 'compacto';
   return (
-    <View style={styles.clock}>
+    <View style={[styles.clock, small && { paddingTop: 12, paddingBottom: 10 }]}>
       <Text style={styles.date}>{date}</Text>
-      <Text style={styles.time}>{time}</Text>
+      <Text style={[styles.time, small && { fontSize: 44, letterSpacing: -1 }]}>{time}</Text>
     </View>
   );
 }
 
-/** Cartão de dia do mês e progresso do dia (sem depender de internet). */
 export function DayWidget() {
   const { glass } = useSettings();
   const now = useNow();
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const pct = Math.round((minutes / 1440) * 100);
   return (
     <Glass style={styles.card} radius={26}>
       <View style={styles.cardInner}>
@@ -47,7 +45,7 @@ export function DayWidget() {
 }
 
 export function ProgressWidget() {
-  const { glass, wallpaper } = useSettings();
+  const { glass, settings } = useSettings();
   const now = useNow();
   const pct = Math.round(((now.getHours() * 60 + now.getMinutes()) / 1440) * 100);
   return (
@@ -56,7 +54,7 @@ export function ProgressWidget() {
         <Text style={[styles.cardTitle, { color: glass.muted }]}>DIA</Text>
         <Text style={[styles.big, { color: glass.text }]}>{pct}%</Text>
         <View style={[styles.track, { backgroundColor: glass.border }]}>
-          <View style={[styles.fill, { width: `${pct}%`, backgroundColor: wallpaper.blobs[0]?.color ?? '#fff' }]} />
+          <View style={[styles.fill, { width: `${pct}%`, backgroundColor: settings.accent }]} />
         </View>
       </View>
     </Glass>
@@ -64,7 +62,7 @@ export function ProgressWidget() {
 }
 
 const styles = StyleSheet.create({
-  clock: { alignItems: 'center', paddingTop: 36, paddingBottom: 18 },
+  clock: { alignItems: 'center', paddingTop: 26, paddingBottom: 18 },
   date: { color: 'rgba(255,255,255,0.8)', fontSize: 16, fontWeight: '500', textTransform: 'capitalize' },
   time: { color: '#fff', fontSize: 84, fontWeight: '700', letterSpacing: -3, marginTop: -4, textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 12 },
   card: { flex: 1, aspectRatio: 1 },

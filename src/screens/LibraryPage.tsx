@@ -60,7 +60,7 @@ export function LibraryPage({ apps, onOpen, onLongPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, paddingTop: 54, paddingHorizontal: 20 },
+  page: { flex: 1, paddingTop: 72, paddingHorizontal: 20 },
   title: { color: '#fff', fontSize: 32, fontWeight: '700', marginBottom: 12 },
   searchBox: { marginBottom: 8 },
   search: { fontSize: 16, paddingHorizontal: 16, paddingVertical: 12 },
