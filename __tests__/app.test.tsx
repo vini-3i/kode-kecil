@@ -55,3 +55,22 @@ it('quem já usava a versão anterior pula as boas-vindas', async () => {
   expect(out).not.toContain('Bem-vindo ao Cora');
   expect(out).toContain('Buscar');
 });
+
+it('painel de controle: Bluetooth abre um diálogo e o slider de brilho existe', async () => {
+  const { ControlPanel } = require('../src/components/Controls');
+  const { SettingsProvider } = require('../src/hooks/useSettings');
+  let tree: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    tree = create(
+      <SettingsProvider>
+        <ControlPanel />
+      </SettingsProvider>
+    );
+  });
+  const find = (label: string) => tree!.root.findAll((n) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+  expect(tree!.root.findAll((n) => n.props.accessibilityLabel === 'Brilho').length).toBeGreaterThan(0);
+  await act(async () => {
+    find('Bluetooth')[0].props.onPress();
+  });
+  expect(JSON.stringify(tree!.toJSON())).toContain('Abrir Bluetooth');
+});

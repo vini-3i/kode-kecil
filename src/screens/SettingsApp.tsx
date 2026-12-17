@@ -30,7 +30,7 @@ const PRESETS: { name: string; icon: IconName; patch: Partial<Settings> }[] = [
   { name: 'Foco', icon: 'bullseye', patch: { homeLayout: 'minimal', showDock: false, showSearchPill: false, animations: 'reduced' } },
 ];
 const TODAY_LABELS: Record<TodayWidget, string> = {
-  battery: 'Bateria', day: 'Progresso do dia', notifications: 'Notificações', frequent: 'Mais usados', shortcuts: 'Atalhos do sistema',
+  battery: 'Bateria', day: 'Progresso do dia', notifications: 'Notificações', frequent: 'Mais usados', shortcuts: 'Controles do sistema (brilho, volume, Wi-Fi…)',
 };
 const WIDGET_OPTIONS: { label: string; value: WidgetKind }[] = [
   { label: 'Data', value: 'date' }, { label: 'Dia', value: 'day' }, { label: 'Bateria', value: 'battery' }, { label: 'Nenhum', value: 'none' },

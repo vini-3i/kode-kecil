@@ -13,6 +13,7 @@ import {
   InstalledApp, downloadAndInstall, launchApp, openAppInfo, setImmersive, uninstallApp,
 } from './modules/cora-launcher';
 import { AppMenu, DOCK_MAX } from './src/components/AppMenu';
+import { PagerLock } from './src/components/Controls';
 import { Dock } from './src/components/Dock';
 import { NotificationShade } from './src/components/NotificationShade';
 import { PageDots } from './src/components/PageDots';
@@ -53,6 +54,7 @@ function Launcher() {
   const [menuApp, setMenuApp] = useState<InstalledApp | null>(null);
   const [editing, setEditing] = useState(false);
   const [pageIndex, setPageIndex] = useState(1);
+  const [pagerLocked, setPagerLocked] = useState(false);
   const listRef = useRef<FlatList<Page>>(null);
   const scrollX = useRef(new Animated.Value(width)).current;
   const progress = useRef(new Animated.Value(0)).current; // 0 fechado .. 1 aberto
@@ -264,6 +266,7 @@ function Launcher() {
   const onHomePage = pages[pageIndex]?.kind === 'home';
 
   return (
+    <PagerLock.Provider value={setPagerLocked}>
     <View style={styles.root} {...pan.panHandlers}>
       <StatusBar hidden={settings.fullscreen} style="light" />
       <WallpaperView />
@@ -273,6 +276,7 @@ function Launcher() {
         keyExtractor={(p: Page) => p.key}
         horizontal
         pagingEnabled
+        scrollEnabled={!pagerLocked}
         initialScrollIndex={1}
         getItemLayout={(_: unknown, index: number) => ({ length: width, offset: width * index, index })}
         showsHorizontalScrollIndicator={false}
@@ -355,6 +359,7 @@ function Launcher() {
         onUninstall={confirmUninstall}
       />
     </View>
+    </PagerLock.Provider>
   );
 }
 

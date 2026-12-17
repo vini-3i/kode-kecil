@@ -10,20 +10,10 @@ import { useSettings } from '../hooks/useSettings';
 import { select, tap } from '../haptics';
 import { TOP_INSET } from '../layout';
 import { motion, timing } from '../theme/tokens';
+import { ControlPanel } from './Controls';
 import { Glass } from './Glass';
 import { Icon, IconName } from './Icon';
 import { Text } from './Text';
-
-const TILES: { label: string; icon: IconName; action: string }[] = [
-  { label: 'Wi-Fi', icon: 'wifi', action: 'android.settings.WIFI_SETTINGS' },
-  { label: 'Bluetooth', icon: 'bluetooth-b', action: 'android.settings.BLUETOOTH_SETTINGS' },
-  { label: 'Dados', icon: 'tower-cell', action: 'android.settings.DATA_ROAMING_SETTINGS' },
-  { label: 'Avião', icon: 'plane', action: 'android.settings.AIRPLANE_MODE_SETTINGS' },
-  { label: 'Tela', icon: 'sun', action: 'android.settings.DISPLAY_SETTINGS' },
-  { label: 'Som', icon: 'volume-high', action: 'android.settings.SOUND_SETTINGS' },
-  { label: 'Bateria', icon: 'battery-half', action: 'android.settings.BATTERY_SAVER_SETTINGS' },
-  { label: 'Sistema', icon: 'sliders', action: 'android.settings.SETTINGS' },
-];
 
 type Props = {
   /** 0 = fechado, 1 = totalmente aberto (controlado pelo gesto no App) */
@@ -96,26 +86,7 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
           </View>
 
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
-            <View className="flex-row flex-wrap" style={{ gap: 10 }}>
-              {TILES.map((t, i) => (
-                <Reveal key={`${t.label}-${openCount}`} delay={i * motion.stagger} style={{ width: '23%' }}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t.label}
-                    onPress={() => {
-                      tap();
-                      openSystemSettings(t.action);
-                      onClose();
-                    }}
-                    className="items-center justify-center rounded-card border"
-                    style={{ aspectRatio: 1.05, borderColor: glass.border, backgroundColor: 'rgba(255,255,255,0.06)' }}
-                  >
-                    <Icon name={t.icon} size={20} color={glass.text} />
-                    <Text className="text-caption mt-2" style={{ color: glass.text, fontWeight: '500' }}>{t.label}</Text>
-                  </Pressable>
-                </Reveal>
-              ))}
-            </View>
+            <ControlPanel live={open} onLaunch={onClose} />
 
             <View className="flex-row items-center justify-between mt-6 mb-3">
               <Text className="text-caption" style={{ color: glass.muted, fontWeight: '700', letterSpacing: 1.2 }}>NOTIFICAÇÕES</Text>

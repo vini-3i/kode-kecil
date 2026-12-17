@@ -1,12 +1,18 @@
 package expo.modules.coralauncher
 
 import android.app.Notification
+import android.bluetooth.BluetoothManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import android.util.Base64
@@ -24,6 +30,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class CoraLauncherModule : Module() {
+  @Volatile private var torchOn = false
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   override fun definition() = ModuleDefinition {
@@ -33,6 +40,13 @@ class CoraLauncherModule : Module() {
     OnCreate {
       appContext.reactContext?.let { CoraCrash.beginBoot(it) }
       CoraNotificationService.onChange = { sendEvent("onNotificationsChanged", mapOf<String, Any?>()) }
+      // acompanha a lanterna (ela também pode ser ligada por outros apps)
+      try {
+        val cm = appContext.reactContext?.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+        cm?.registerTorchCallback(object : CameraManager.TorchCallback() {
+          override fun onTorchModeChanged(cameraId: String, enabled: Boolean) { torchOn = enabled }
+        }, null)
+      } catch (e: Exception) { /* sem câmera/lanterna */ }
     }
     OnDestroy {
       CoraNotificationService.onChange = null
@@ -100,6 +114,102 @@ class CoraLauncherModule : Module() {
     Function("openHomeSettings") {
       try {
         context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    // ---------- Controles do sistema (brilho, volume, lanterna, rotação) ----------
+    Function("getSystemState") {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      fun vol(stream: Int) = mapOf("value" to am.getStreamVolume(stream), "max" to am.getStreamMaxVolume(stream))
+      val cr = context.contentResolver
+      val bright = try { Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS) } catch (e: Exception) { 128 }
+      val rotate = try { Settings.System.getInt(cr, Settings.System.ACCELEROMETER_ROTATION) == 1 } catch (e: Exception) { true }
+      val wifi = try { (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled } catch (e: Exception) { false }
+      val bt = try { (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.isEnabled == true } catch (e: Exception) { false }
+      mapOf(
+        "brightness" to bright / 255.0,
+        "music" to vol(AudioManager.STREAM_MUSIC),
+        "ring" to vol(AudioManager.STREAM_RING),
+        "alarm" to vol(AudioManager.STREAM_ALARM),
+        "wifi" to wifi,
+        "bluetooth" to bt,
+        "torch" to torchOn,
+        "autoRotate" to rotate,
+        "canWrite" to Settings.System.canWrite(context)
+      )
+    }
+
+    // Brilho e rotação exigem a permissão "Modificar configurações do sistema" (concedida pelo usuário).
+    Function("setBrightness") { value: Double ->
+      if (!Settings.System.canWrite(context)) return@Function "needs_permission"
+      val cr = context.contentResolver
+      Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+      Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, (value * 255).toInt().coerceIn(5, 255))
+      "ok"
+    }
+
+    Function("setAutoRotate") { on: Boolean ->
+      if (!Settings.System.canWrite(context)) return@Function "needs_permission"
+      Settings.System.putInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (on) 1 else 0)
+      "ok"
+    }
+
+    Function("openWriteSettings") {
+      try {
+        context.startActivity(
+          Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    Function("setVolume") { stream: String, value: Int ->
+      val type = when (stream) {
+        "ring" -> AudioManager.STREAM_RING
+        "alarm" -> AudioManager.STREAM_ALARM
+        else -> AudioManager.STREAM_MUSIC
+      }
+      try {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.setStreamVolume(type, value.coerceIn(0, am.getStreamMaxVolume(type)), 0)
+        true
+      } catch (e: Exception) { // ex.: modo Não perturbe bloqueia o volume do toque
+        false
+      }
+    }
+
+    Function("setTorch") { on: Boolean ->
+      try {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+          ?: return@Function false
+        cm.setTorchMode(id, on)
+        torchOn = on
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    // Painéis do próprio Android (aparecem como uma folha sobre o Cora, com os botões de ligar/desligar).
+    Function("openPanel") { name: String ->
+      val action = if (Build.VERSION.SDK_INT >= 29) {
+        when (name) {
+          "wifi" -> Settings.Panel.ACTION_WIFI
+          "internet" -> Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+          "volume" -> Settings.Panel.ACTION_VOLUME
+          "nfc" -> Settings.Panel.ACTION_NFC
+          else -> null
+        }
+      } else null
+      if (action == null) return@Function false
+      try {
+        context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
       } catch (e: Exception) {
         false

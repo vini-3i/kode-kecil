@@ -1,8 +1,9 @@
 import * as Battery from 'expo-battery';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { InstalledApp, openSystemSettings } from '../../modules/cora-launcher';
+import { InstalledApp } from '../../modules/cora-launcher';
 import { AppIcon } from '../components/AppIcon';
+import { ControlPanel } from '../components/Controls';
 import { Glass } from '../components/Glass';
 import { Icon, IconName } from '../components/Icon';
 import { Reveal } from '../components/Reveal';
@@ -55,13 +56,6 @@ function Bar({ pct, color, track }: { pct: number; color: string; track: string 
     </View>
   );
 }
-
-const SHORTCUTS: { label: string; icon: IconName; action: string }[] = [
-  { label: 'Wi-Fi', icon: 'wifi', action: 'android.settings.WIFI_SETTINGS' },
-  { label: 'Bluetooth', icon: 'bluetooth-b', action: 'android.settings.BLUETOOTH_SETTINGS' },
-  { label: 'Tela', icon: 'sun', action: 'android.settings.DISPLAY_SETTINGS' },
-  { label: 'Som', icon: 'volume-high', action: 'android.settings.SOUND_SETTINGS' },
-];
 
 type Props = {
   apps: InstalledApp[];
@@ -153,21 +147,8 @@ export function TodayPage({ apps, onOpen, onLongPress, onOpenCentral }: Props) {
       )}
 
       {has('shortcuts') && (
-        <Card title="Atalhos" icon="sliders" delay={motion.stagger * 5}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {SHORTCUTS.map((s) => (
-              <Pressable
-                key={s.label}
-                onPress={() => { tap(); openSystemSettings(s.action); }}
-                accessibilityRole="button"
-                accessibilityLabel={s.label}
-                style={[styles.short, { borderColor: glass.border }]}
-              >
-                <Icon name={s.icon} size={18} color={glass.text} />
-                <Text style={{ color: glass.text, fontSize: 11, marginTop: 6, fontWeight: '500' }}>{s.label}</Text>
-              </Pressable>
-            ))}
-          </View>
+        <Card title="Controles" icon="sliders" delay={motion.stagger * 5}>
+          <ControlPanel compact />
         </Card>
       )}
 
@@ -182,5 +163,4 @@ const styles = StyleSheet.create({
   greet: { color: '#fff', fontSize: 34, fontWeight: '700', letterSpacing: -0.8 },
   date: { color: 'rgba(255,255,255,0.75)', fontSize: 16, fontWeight: '500', textTransform: 'capitalize', marginTop: 2, marginBottom: 8 },
   big: { fontSize: 36, fontWeight: '700', letterSpacing: -1 },
-  short: { flex: 1, minHeight: 68, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
 });

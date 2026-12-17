@@ -6,7 +6,8 @@ Launcher Android (React Native + Expo) com visual inspirado no iOS. Não substit
 - **Três painéis**: Hoje (à esquerda), tela inicial e Biblioteca (à direita)
 - **Tela inicial em 3 layouts**: Grade (páginas de ícones, relógio e widgets), Lista (nomes grandes) e Minimal (relógio enorme e poucos favoritos)
 - **Modo de edição**: pressione e segure um espaço vazio; os ícones tremem e o botão − tira o app da tela inicial
-- **Painel Hoje**: saudação, bateria, progresso do dia, resumo das notificações, mais usados e atalhos do sistema (cada widget pode ser ligado ou desligado)
+- **Painel Hoje**: saudação, bateria, progresso do dia, resumo das notificações, mais usados e controles do sistema (cada widget pode ser ligado ou desligado)
+- **Controles do sistema** (Hoje e central de notificações): sliders de brilho, volume de mídia, toque e alarme; lanterna e rotação alternam direto; Wi-Fi, Bluetooth, dados, avião, Não perturbe e bateria abrem um diálogo com as opções (o Wi-Fi usa o painel nativo do Android). Brilho e rotação pedem a permissão "Modificar configurações do sistema"
 - **Biblioteca inteligente**: apps agrupados sozinhos por categoria (Mensagens, Social, Jogos…), ou lista A–Z / por uso, com busca
 - **Gestos**: puxe do topo para a central de notificações; puxe no meio da tela para buscar; Voltar sai da edição e retorna à tela inicial
 - **Boas-vindas** no primeiro uso: layout, papel de parede, cor de destaque, estilo dos ícones e permissões
