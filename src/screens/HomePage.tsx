@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { InstalledApp } from '../../modules/cora-launcher';
 import { AppIcon } from '../components/AppIcon';
-import { ClockWidget, DayWidget, ProgressWidget } from '../components/Widgets';
+import { ClockWidget, Widget } from '../components/Widgets';
 import { Settings, useSettings } from '../hooks/useSettings';
 import { TOP_INSET } from '../layout';
 
@@ -13,7 +13,7 @@ type Props = {
   onLongPress: (a: InstalledApp) => void;
 };
 
-const hasWidgets = (s: Settings) => s.widgetDay || s.widgetProgress;
+const hasWidgets = (s: Settings) => s.widgetLeft !== 'none' || s.widgetRight !== 'none';
 
 export function HomePage({ apps, first, onOpen, onLongPress }: Props) {
   const { settings } = useSettings();
@@ -28,8 +28,8 @@ export function HomePage({ apps, first, onOpen, onLongPress }: Props) {
           <ClockWidget />
           {hasWidgets(settings) && (
             <View style={styles.widgets}>
-              {settings.widgetDay ? <DayWidget /> : <View style={{ flex: 1 }} />}
-              {settings.widgetProgress ? <ProgressWidget /> : <View style={{ flex: 1 }} />}
+              <Widget kind={settings.widgetLeft} delay={180} />
+              <Widget kind={settings.widgetRight} delay={260} />
             </View>
           )}
         </>
@@ -50,8 +50,8 @@ export function HomePage({ apps, first, onOpen, onLongPress }: Props) {
 
 /** Quantos ícones cabem por página (a primeira tem menos por causa do relógio e dos widgets). */
 export function pageCapacity(height: number, width: number, s: Settings, first: boolean) {
-  const rowH = s.iconSize + 38;
-  const bottom = (s.showDock ? 106 : 20) + 28; // dock + pontos
+  const rowH = s.iconSize + (s.showLabels ? 38 : 22);
+  const bottom = (s.showDock ? 106 : 20) + 28 + (s.showSearchPill ? 56 : 0); // dock + pontos + busca
   let top = TOP_INSET + 8;
   if (first) {
     top += s.clockStyle === 'compacto' ? 100 : 160;

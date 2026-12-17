@@ -30,11 +30,18 @@ class CoraLauncherModule : Module() {
     Events("onNotificationsChanged", "onDownloadProgress")
 
     OnCreate {
+      appContext.reactContext?.let { CoraCrash.beginBoot(it) }
       CoraNotificationService.onChange = { sendEvent("onNotificationsChanged", mapOf<String, Any?>()) }
     }
     OnDestroy {
       CoraNotificationService.onChange = null
     }
+
+    // ---------- Relatório de falhas ----------
+    Function("getPendingCrash") { CoraCrash.pending(context) }
+    Function("clearPendingCrash") { CoraCrash.clearPending(context) }
+    Function("getPreviousCrash") { CoraCrash.previous(context) }
+    Function("markBootOk") { CoraCrash.bootOk(context) }
 
     // ---------- Apps ----------
     AsyncFunction("getInstalledApps") {

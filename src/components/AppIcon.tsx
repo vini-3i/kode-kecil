@@ -1,11 +1,11 @@
-import { MotiView } from 'moti';
 import React from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { InstalledApp } from '../../modules/cora-launcher';
 import { useSettings } from '../hooks/useSettings';
 import { thud } from '../haptics';
-import { motion, spring } from '../theme/tokens';
+import { motion } from '../theme/tokens';
+import { Reveal } from './Reveal';
 import { Icon, IconName } from './Icon';
 import { Text } from './Text';
 
@@ -32,12 +32,7 @@ export function AppIcon({ app, size = 60, showLabel = true, index = 0, fill = tr
   const radius = size * RADIUS[settings.iconShape];
 
   return (
-    <MotiView
-      from={{ opacity: 0, scale: 0.7, translateY: 14 }}
-      animate={{ opacity: 1, scale: 1, translateY: 0 }}
-      transition={spring({ damping: 17, stiffness: 180, delay: Math.min(index, 12) * motion.stagger })}
-      style={fill ? styles.wrap : undefined}
-    >
+    <Reveal scale delay={Math.min(index, 12) * motion.stagger} style={fill ? styles.wrap : undefined}>
       <Pressable
         style={styles.press}
         onPressIn={() => (scale.value = withSpring(0.88, { damping: 14, stiffness: 320 }))}
@@ -69,7 +64,7 @@ export function AppIcon({ app, size = 60, showLabel = true, index = 0, fill = tr
           </Text>
         )}
       </Pressable>
-    </MotiView>
+    </Reveal>
   );
 }
 

@@ -10,6 +10,12 @@
   </queries>
 
   <application>
+    <provider
+      android:name="expo.modules.coralauncher.CoraCrashProvider"
+      android:authorities="${applicationId}.coracrash"
+      android:exported="false"
+      android:initOrder="100" />
+
     <!-- Lê as notificações do sistema para a central de notificações do Cora -->
     <service
       android:name="expo.modules.coralauncher.CoraNotificationService"

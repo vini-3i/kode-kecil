@@ -10,18 +10,15 @@ type Props = {
   intensity?: number;
 };
 
-/** Superfície de vidro fosco: blur + brilho na borda, no estilo iOS moderno. */
+/** Superfície de vidro fosco: blur + brilho na borda. Sem blur (opção em Ajustes) vira um painel translúcido. */
 export function Glass({ children, style, radius = 28, intensity = 40 }: Props) {
-  const { glass } = useSettings();
+  const { glass, settings } = useSettings();
   return (
     <View style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
-      <BlurView
-        intensity={intensity}
-        tint={glass.tint}
-        experimentalBlurMethod="dimezisBlurView"
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: glass.fill }]} />
+      {settings.blur && (
+        <BlurView intensity={intensity} tint={glass.tint} style={StyleSheet.absoluteFill} />
+      )}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: settings.blur ? glass.fill : glass.fillSolid }]} />
       <View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: glass.border }]}

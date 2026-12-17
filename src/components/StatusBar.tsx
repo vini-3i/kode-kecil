@@ -35,9 +35,9 @@ export function CoraStatusBar() {
   }, []);
 
   const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: !settings.status24h });
-  const wifi = net.type === Network.NetworkStateType.WIFI;
-  const cell = net.type === Network.NetworkStateType.CELLULAR;
-  const offline = net.isConnected === false;
+  const wifi = net?.type === Network.NetworkStateType.WIFI;
+  const cell = net?.type === Network.NetworkStateType.CELLULAR;
+  const offline = net?.isConnected === false;
   const charging = state === Battery.BatteryState.CHARGING;
   const known = level >= 0;
 

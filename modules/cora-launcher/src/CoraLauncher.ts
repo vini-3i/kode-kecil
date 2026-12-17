@@ -35,6 +35,10 @@ type Native = {
   openNotification(key: string): boolean;
   getVersionInfo(): { versionCode: number; versionName: string };
   downloadAndInstall(url: string): Promise<'installing' | 'needs_permission'>;
+  getPendingCrash(): string | null;
+  clearPendingCrash(): void;
+  getPreviousCrash(): string | null;
+  markBootOk(): void;
   addListener(event: string, cb: (payload: any) => void): Subscription;
 };
 
@@ -77,3 +81,9 @@ export function onDownloadProgress(cb: (pct: number) => void): () => void {
   const sub = native?.addListener('onDownloadProgress', (e: { progress: number }) => cb(e.progress));
   return () => sub?.remove();
 }
+
+// ---- Relatório de falhas ----
+export const getPendingCrash = () => native?.getPendingCrash() ?? null;
+export const clearPendingCrash = () => native?.clearPendingCrash();
+export const getPreviousCrash = () => native?.getPreviousCrash() ?? null;
+export const markBootOk = () => native?.markBootOk();

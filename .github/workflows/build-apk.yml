@@ -27,6 +27,10 @@ jobs:
       - name: Aceitar licenças do Android SDK (já instalado no runner)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: npm ci
+      - name: Verificações (tipos e teste de fumaça do app)
+        run: |
+          npx tsc --noEmit
+          npx jest --forceExit
       - run: npx expo prebuild --platform android --no-install
       - name: Build release APK (assinado com a chave de debug do template, estável entre builds)
         working-directory: android

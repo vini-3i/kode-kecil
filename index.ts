@@ -1,5 +1,6 @@
 import { registerRootComponent } from 'expo';
 
-import App from './App';
+import CrashGate from './src/CrashGate';
 
-registerRootComponent(App);
+// O app de verdade (App.tsx) só é carregado depois que o CrashGate confirma que está tudo bem.
+registerRootComponent(CrashGate);

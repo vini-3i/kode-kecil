@@ -9,9 +9,12 @@ import { Alert, Animated, AppState, PanResponder, StyleSheet, View, useWindowDim
 import {
   InstalledApp, downloadAndInstall, launchApp, openAppInfo, setImmersive, uninstallApp,
 } from './modules/cora-launcher';
+import { AppMenu, DOCK_MAX } from './src/components/AppMenu';
 import { Dock } from './src/components/Dock';
 import { NotificationShade } from './src/components/NotificationShade';
 import { PageDots } from './src/components/PageDots';
+import { SearchOverlay } from './src/components/SearchOverlay';
+import { SearchPill } from './src/components/SearchPill';
 import { CoraStatusBar } from './src/components/StatusBar';
 import { WallpaperView } from './src/components/Wallpaper';
 import { SettingsProvider, useSettings } from './src/hooks/useSettings';
@@ -28,11 +31,13 @@ const PULL_ZONE = 140; // altura (px) do topo de onde o gesto de puxar começa
 type Page = { key: string; kind: 'home'; apps: InstalledApp[]; first: boolean } | { key: string; kind: 'library' };
 
 function Launcher() {
-  const { settings } = useSettings();
-  const { apps } = useApps();
+  const { settings, update, trackLaunch } = useSettings();
+  const { apps: allApps } = useApps();
   const { width, height } = useWindowDimensions();
   const [showSettings, setShowSettings] = useState(false);
   const [shadeOpen, setShadeOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menuApp, setMenuApp] = useState<InstalledApp | null>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
   const progress = useRef(new Animated.Value(0)).current; // 0 fechado .. 1 aberto
   const shadeH = height * 0.82;
@@ -83,10 +88,18 @@ function Launcher() {
   );
 
   // ---- Apps e páginas ----
-  const dock = useMemo(() => {
+  const apps = useMemo(() => allApps.filter((a) => !settings.hiddenPackages.includes(a.packageName)), [allApps, settings.hiddenPackages]);
+
+  const autoDock = useMemo(() => {
     const found = apps.filter((a) => DOCK_HINTS.some((h) => (a.label + a.packageName).toLowerCase().includes(h)));
     return (found.length >= 4 ? found : apps).slice(0, 4);
   }, [apps]);
+
+  const dock = useMemo(() => {
+    if (!settings.dockPackages.length) return autoDock;
+    const chosen = settings.dockPackages.map((p) => apps.find((a) => a.packageName === p)).filter(Boolean) as InstalledApp[];
+    return chosen.length ? chosen : autoDock;
+  }, [apps, autoDock, settings.dockPackages]);
 
   const pages = useMemo<Page[]>(() => {
     const rest = [SETTINGS_APP, ...apps.filter((a) => !dock.includes(a))];
@@ -103,19 +116,47 @@ function Launcher() {
     return out;
   }, [apps, dock, height, width, settings]);
 
-  const open = useCallback((app: InstalledApp) => {
-    if (app.packageName === SETTINGS_APP.packageName) setShowSettings(true);
-    else launchApp(app.packageName);
-  }, []);
+  const open = useCallback(
+    (app: InstalledApp) => {
+      if (app.packageName === SETTINGS_APP.packageName) {
+        setShowSettings(true);
+        return;
+      }
+      trackLaunch(app.packageName);
+      launchApp(app.packageName);
+    },
+    [trackLaunch]
+  );
 
   const options = useCallback((app: InstalledApp) => {
-    if (app.packageName === SETTINGS_APP.packageName) return;
-    Alert.alert(app.label, undefined, [
-      { text: 'Informações do app', onPress: () => openAppInfo(app.packageName) },
-      { text: 'Remover app', style: 'destructive', onPress: () => uninstallApp(app.packageName) },
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
+    if (app.packageName !== SETTINGS_APP.packageName) setMenuApp(app);
   }, []);
+
+  const inDock = !!menuApp && dock.some((a) => a.packageName === menuApp.packageName);
+  const toggleDock = () => {
+    if (!menuApp) return;
+    const current = settings.dockPackages.length ? settings.dockPackages : dock.map((a) => a.packageName);
+    const next = inDock ? current.filter((p) => p !== menuApp.packageName) : [...current, menuApp.packageName].slice(0, DOCK_MAX);
+    update({ dockPackages: next.length ? next : [] });
+    setMenuApp(null);
+  };
+  const hideApp = () => {
+    if (!menuApp) return;
+    update({
+      hiddenPackages: [...settings.hiddenPackages, menuApp.packageName],
+      dockPackages: settings.dockPackages.filter((p) => p !== menuApp.packageName),
+    });
+    setMenuApp(null);
+  };
+  const confirmUninstall = () => {
+    const app = menuApp;
+    if (!app) return;
+    setMenuApp(null);
+    Alert.alert(`Desinstalar ${app.label}?`, 'O Android vai pedir a confirmação final.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Desinstalar', style: 'destructive', onPress: () => uninstallApp(app.packageName) },
+    ]);
+  };
 
   return (
     <View style={styles.root} {...pull.panHandlers}>
@@ -139,6 +180,7 @@ function Launcher() {
           </View>
         )}
       />
+      {settings.showSearchPill && <SearchPill onPress={() => setSearchOpen(true)} />}
       <PageDots count={pages.length} scrollX={scrollX} width={width} />
       {settings.showDock && <Dock apps={dock} onOpen={open} onLongPress={options} />}
       <CoraStatusBar />
@@ -153,7 +195,26 @@ function Launcher() {
           setShowSettings(true);
         }}
       />
-      <SettingsApp visible={showSettings} onClose={() => setShowSettings(false)} />
+      <SettingsApp visible={showSettings} apps={allApps} onClose={() => setShowSettings(false)} />
+      <SearchOverlay visible={searchOpen} apps={apps} onClose={() => setSearchOpen(false)} onOpen={open} onLongPress={options} />
+      <AppMenu
+        app={menuApp}
+        inDock={inDock}
+        dockFull={dock.length >= DOCK_MAX}
+        onClose={() => setMenuApp(null)}
+        onOpen={() => {
+          const a = menuApp;
+          setMenuApp(null);
+          if (a) open(a);
+        }}
+        onInfo={() => {
+          if (menuApp) openAppInfo(menuApp.packageName);
+          setMenuApp(null);
+        }}
+        onToggleDock={toggleDock}
+        onHide={hideApp}
+        onUninstall={confirmUninstall}
+      />
     </View>
   );
 }

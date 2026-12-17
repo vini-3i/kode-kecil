@@ -1,4 +1,5 @@
 import { AnimatePresence, MotiView } from 'moti';
+import { Reveal } from './Reveal';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Image, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
@@ -9,7 +10,7 @@ import {
 import { useSettings } from '../hooks/useSettings';
 import { select, tap } from '../haptics';
 import { TOP_INSET } from '../layout';
-import { motion, spring, timing } from '../theme/tokens';
+import { motion, timing } from '../theme/tokens';
 import { Glass } from './Glass';
 import { Icon, IconName } from './Icon';
 import { Text } from './Text';
@@ -48,6 +49,7 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
   const { glass, settings } = useSettings();
   const [items, setItems] = useState<CoraNotification[]>([]);
   const [granted, setGranted] = useState(false);
+  const [openCount, setOpenCount] = useState(0);
 
   const refresh = useCallback(async () => {
     setGranted(isNotificationAccessGranted());
@@ -65,7 +67,10 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
   }, [refresh]);
 
   useEffect(() => {
-    if (open) refresh();
+    if (open) {
+      refresh();
+      setOpenCount((c) => c + 1);
+    }
   }, [open, refresh]);
 
   // Arrastar a alça de baixo para cima fecha a central.
@@ -80,6 +85,7 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
   ).current;
 
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [-height, 0] });
+  const Wrapper: React.ComponentType<any> = settings.animations === 'none' ? View : MotiView;
   const iconOf = (pkg: string) => apps.find((a) => a.packageName === pkg)?.icon;
 
   return (
@@ -109,12 +115,7 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
             <View className="flex-row flex-wrap" style={{ gap: 10 }}>
               {TILES.map((t, i) => (
-                <MotiView
-                  key={t.label}
-                  animate={{ opacity: open ? 1 : 0, translateY: open ? 0 : 12 }}
-                  transition={spring({ damping: 18, delay: open ? i * motion.stagger : 0 })}
-                  style={{ width: '23%' }}
-                >
+                <Reveal key={`${t.label}-${openCount}`} delay={i * motion.stagger} style={{ width: '23%' }}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t.label}
@@ -129,7 +130,7 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
                     <Icon name={t.icon} size={20} color={glass.text} />
                     <Text className="text-caption mt-2" style={{ color: glass.text, fontWeight: '500' }}>{t.label}</Text>
                   </Pressable>
-                </MotiView>
+                </Reveal>
               ))}
             </View>
 
@@ -165,12 +166,16 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
               {items.map((n, i) => {
                 const icon = iconOf(n.packageName);
                 return (
-                  <MotiView
+                  <Wrapper
                     key={n.key}
-                    from={{ opacity: 0, translateX: -24 }}
-                    animate={{ opacity: 1, translateX: 0 }}
-                    exit={{ opacity: 0, translateX: 60 }}
-                    transition={timing({ duration: motion.base, delay: Math.min(i, 6) * motion.stagger })}
+                    {...(settings.animations === 'none'
+                      ? {}
+                      : {
+                          from: { opacity: 0, translateX: -24 },
+                          animate: { opacity: 1, translateX: 0 },
+                          exit: { opacity: 0, translateX: 60 },
+                          transition: timing({ duration: settings.animations === 'reduced' ? 120 : motion.base, delay: Math.min(i, 6) * motion.stagger }),
+                        })}
                   >
                     <Pressable
                       className="flex-row items-center rounded-card border p-3 mb-2.5"
@@ -206,7 +211,7 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
                         <Icon name="xmark" size={14} color={glass.muted} />
                       </Pressable>
                     </Pressable>
-                  </MotiView>
+                  </Wrapper>
                 );
               })}
             </AnimatePresence>

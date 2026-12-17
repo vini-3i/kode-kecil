@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { SectionList, View } from 'react-native';
 import { InstalledApp } from '../../modules/cora-launcher';
 import { AppIcon } from '../components/AppIcon';
+import { Pressable } from 'react-native';
 import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
 import { Text, TextInput } from '../components/Text';
@@ -16,19 +17,25 @@ type Props = {
 
 /** Biblioteca: busca + lista alfabética em seções (Lei de Hick: filtrar reduz o número de opções). */
 export function LibraryPage({ apps, onOpen, onLongPress }: Props) {
-  const { glass } = useSettings();
+  const { glass, settings, update } = useSettings();
   const [query, setQuery] = useState('');
 
   const sections = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q ? apps.filter((a) => a.label.toLowerCase().includes(q)) : apps;
+    if (settings.librarySort === 'usage') {
+      const sorted = [...list].sort(
+        (a, b) => (settings.launchCounts[b.packageName] ?? 0) - (settings.launchCounts[a.packageName] ?? 0) || a.label.localeCompare(b.label)
+      );
+      return [{ title: 'Mais usados', data: sorted }];
+    }
     const map = new Map<string, InstalledApp[]>();
     for (const a of list) {
       const k = /[a-z]/i.test(a.label.charAt(0)) ? a.label.charAt(0).toUpperCase() : '#';
       map.set(k, [...(map.get(k) ?? []), a]);
     }
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([title, data]) => ({ title, data }));
-  }, [apps, query]);
+  }, [apps, query, settings.librarySort, settings.launchCounts]);
 
   return (
     <View className="flex-1 px-5" style={{ paddingTop: TOP_INSET + 24 }}>
@@ -46,6 +53,23 @@ export function LibraryPage({ apps, onOpen, onLongPress }: Props) {
           />
         </View>
       </Glass>
+      <View className="flex-row" style={{ gap: 8, marginBottom: 4 }}>
+        {([['az', 'A–Z'], ['usage', 'Mais usados']] as const).map(([k, label]) => {
+          const on = settings.librarySort === k;
+          return (
+            <Pressable
+              key={k}
+              onPress={() => update({ librarySort: k })}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              className="items-center justify-center rounded-pill border px-4"
+              style={{ minHeight: 44, borderColor: glass.border, backgroundColor: on ? settings.accent : 'transparent' }}
+            >
+              <Text className="text-footnote" style={{ color: on ? '#fff' : glass.text, fontWeight: '600' }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <SectionList
         sections={sections}
         keyExtractor={(a) => a.packageName}
