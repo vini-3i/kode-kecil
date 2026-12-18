@@ -15,3 +15,16 @@ it('renderer do three roda com um GL falso (sem document/window)', () => {
     renderer.render(world.scene, world.camera);
   }
 });
+
+it('os modos gráficos 1 e 2 também desenham', () => {
+  for (const mode of [1, 2]) {
+    const { renderer } = createRenderer(fakeGL());
+    const world = createWorld(BIKE_COLORS[0].hex, 2, 1, mode);
+    const s = createGame(3, 1);
+    for (let i = 0; i < 10; i++) {
+      step(s, { gas: true, brake: false, steer: 0 }, 1 / 60);
+      world.update(s, 1 / 60);
+      renderer.render(world.scene, world.camera);
+    }
+  }
+});

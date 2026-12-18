@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BIKE_COLORS } from '../game/scene';
 import { BIKES } from '../game/physics';
 import { Saved } from '../storage';
+import { Trace } from '../trace';
 
 const STATS: [number, number, number][] = [
   [0.6, 0.6, 0.6],
@@ -22,7 +23,7 @@ function Bar({ label, v, color }: { label: string; v: number; color: string }) {
   );
 }
 
-export function Menu({ saved, onPlay, onColor, onBike }: { saved: Saved; onPlay: () => void; onColor: (i: number) => void; onBike: (i: number) => void }) {
+export function Menu({ saved, onPlay, onColor, onBike, last }: { last: Trace | null; saved: Saved; onPlay: () => void; onColor: (i: number) => void; onBike: (i: number) => void }) {
   const hex = '#' + BIKE_COLORS[saved.color].hex.toString(16).padStart(6, '0');
   return (
     <View style={s.root}>
@@ -33,6 +34,12 @@ export function Menu({ saved, onPlay, onColor, onBike }: { saved: Saved; onPlay:
         <Pressable style={s.play} onPress={onPlay} android_ripple={{ color: '#ffffff55' }}>
           <Text style={s.playTxt}>JOGAR</Text>
         </Pressable>
+        {last && !last.ok && last.stage !== '' && (
+          <Text style={s.warn}>
+            Da última vez o 3D fechou na etapa "{last.stage}". Toque em JOGAR: vou tentar um modo gráfico mais simples (nível {Math.min(2, last.mode + 1)}).
+          </Text>
+        )}
+        {last?.gpu ? <Text style={s.gpu}>GPU: {last.gpu} • modo {last.mode}</Text> : null}
         <Text style={s.label}>RECORDE</Text>
         <Text style={s.best}>{Math.floor(saved.best).toLocaleString('pt-BR')}</Text>
         <Text style={s.small}>Maior grau: {saved.bestWheelie.toFixed(1)} s</Text>
@@ -101,5 +108,7 @@ const s = StyleSheet.create({
   barLbl: { color: '#94a3b8', fontSize: 9, width: 32, fontWeight: '800' },
   barBg: { flex: 1, height: 5, borderRadius: 3, backgroundColor: '#0b1220' },
   barFill: { height: 5, borderRadius: 3 },
+  warn: { color: '#fca5a5', fontSize: 11, maxWidth: 380, marginBottom: 4 },
+  gpu: { color: '#475569', fontSize: 9, maxWidth: 380 },
   help: { color: '#64748b', fontSize: 11, marginTop: 4 },
 });

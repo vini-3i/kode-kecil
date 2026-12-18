@@ -71,8 +71,9 @@ function merge(pieces: Piece[]): THREE.BufferGeometry {
 const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
 const vcol = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 const basic = (color: number, fog = true) => new THREE.MeshBasicMaterial({ color, fog });
+let polyOff = true; // modo mínimo desliga polygonOffset
 const flat = (color: number, offset = -2) =>
-  new THREE.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
+  new THREE.MeshBasicMaterial({ color, polygonOffset: polyOff, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
 
 function plane(w: number, d: number, m: THREE.Material, x: number, y: number, z: number) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
@@ -338,12 +339,14 @@ const COL = ['sky', 'hor', 'fog', 'hS', 'hG', 'sunC', 'win', 'sunB', 'cloud'] as
 export type World = ReturnType<typeof createWorld>;
 
 /** Monta a cidade, a moto e os carros. `update` desenha o estado do jogo. */
-export function createWorld(bikeColor: number, aspect = 16 / 9, bikeIdx = 0) {
+/** mode 0 = completo, 1 = sem céu/estrelas/nuvens, 2 = mínimo (sem neblina nem polygonOffset). */
+export function createWorld(bikeColor: number, aspect = 16 / 9, bikeIdx = 0, mode = 0) {
+  polyOff = mode < 2;
   const spec = BIKES[bikeIdx] ?? BIKES[0];
   const r = rng(11);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x86bdf0);
-  scene.fog = new THREE.Fog(0xa9d1f5, 30, 150);
+  if (mode < 2) scene.fog = new THREE.Fog(0xa9d1f5, 30, 150);
 
   const hemi = new THREE.HemisphereLight(0xe8f3ff, 0x4a5568, 0.95);
   const sun = new THREE.DirectionalLight(0xfff1d6, 0.9);
@@ -358,10 +361,10 @@ export function createWorld(bikeColor: number, aspect = 16 / 9, bikeIdx = 0) {
   const domeN = dome.geometry.attributes.position.count;
   dome.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(domeN * 3), 3));
   dome.renderOrder = -10;
-  scene.add(dome);
+  if (mode === 0) scene.add(dome);
   const sunBall = new THREE.Mesh(new THREE.SphereGeometry(9, 14, 10), basic(0xfff3b0, false));
   sunBall.position.set(-60, 55, -215);
-  scene.add(sunBall);
+  if (mode === 0) scene.add(sunBall);
 
   const starPos: number[] = [];
   for (let i = 0; i < 140; i++) {
@@ -372,7 +375,7 @@ export function createWorld(bikeColor: number, aspect = 16 / 9, bikeIdx = 0) {
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
   const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
-  scene.add(new THREE.Points(starGeo, starMat));
+  if (mode === 0) scene.add(new THREE.Points(starGeo, starMat));
 
   const cloudMat = basic(0xffffff, false);
   const cloudGeo = new THREE.SphereGeometry(1, 8, 6);
@@ -382,7 +385,7 @@ export function createWorld(bikeColor: number, aspect = 16 / 9, bikeIdx = 0) {
     c.scale.set(10 + r() * 10, 2 + r() * 1.5, 5 + r() * 4);
     c.position.set((r() - 0.5) * 260, 48 + r() * 25, -60 - r() * 150);
     clouds.push(c);
-    scene.add(c);
+    if (mode === 0) scene.add(c);
   }
 
   // asfalto, calçadas laterais contínuas e chão
@@ -409,7 +412,7 @@ export function createWorld(bikeColor: number, aspect = 16 / 9, bikeIdx = 0) {
 
   // trechos da cidade: 3 prédios + 1 cruzamento, reciclados em anel
   const archs = makeBuildings(r);
-  const winMat = new THREE.MeshBasicMaterial({ color: 0x3d5a80, vertexColors: true, side: THREE.DoubleSide });
+  const winMat = new THREE.MeshBasicMaterial({ color: 0x3d5a80, vertexColors: true, side: mode < 2 ? THREE.DoubleSide : THREE.FrontSide });
   const treeGeo = makeTree();
   const treeMat = vcol();
   const lampGeo = [makeLamp(-1), makeLamp(1)];
@@ -420,7 +423,7 @@ export function createWorld(bikeColor: number, aspect = 16 / 9, bikeIdx = 0) {
   const zebraGeo = makeZebra();
   const lightGeo = [makeLightPost(-1), makeLightPost(1)];
   const bodyMat = vcol();
-  const zebraMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const zebraMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: polyOff, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const slots: THREE.Group[] = [];
   for (let i = 0; i < SLOTS; i++) {
     const g = new THREE.Group();
@@ -495,7 +498,7 @@ export function createWorld(bikeColor: number, aspect = 16 / 9, bikeIdx = 0) {
     for (const k of COL) cur[k].copy(tmpA.setHex(a[k])).lerp(tmpB.setHex(b[k]), f);
     nightN = cur.n;
     (scene.background as THREE.Color).copy(cur.hor);
-    (scene.fog as THREE.Fog).color.copy(cur.fog);
+    if (scene.fog) (scene.fog as THREE.Fog).color.copy(cur.fog);
     hemi.color.copy(cur.hS);
     hemi.groundColor.copy(cur.hG);
     hemi.intensity = cur.hI;

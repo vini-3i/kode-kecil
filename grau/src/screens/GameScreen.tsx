@@ -5,16 +5,18 @@ import * as Haptics from 'expo-haptics';
 import { createGame, step, GameState, Input, FLIP_ANGLE, ZONE_MIN, ZONE_MAX, BIKES } from '../game/physics';
 import { ErrorScreen } from './ErrorScreen';
 import { createWorld, BIKE_COLORS, World } from '../game/scene';
-import { createRenderer } from '../game/renderer';
+import { createRenderer, gpuInfo } from '../game/renderer';
+import { trace } from '../trace';
 
 type Hud = { score: number; speed: number; angle: number; mult: number; zone: boolean; wheelie: number; popup: string; over: boolean; reason: string; nitro: number; night: boolean };
 
 const HUD0: Hud = { score: 0, speed: 0, angle: 0, mult: 1, zone: false, wheelie: 0, popup: '', over: false, reason: '', nitro: 1, night: false };
 
-export function GameScreen({ colorIdx, bikeIdx, best, onExit, onFinish }: {
+export function GameScreen({ colorIdx, bikeIdx, best, mode = 0, onExit, onFinish }: {
   colorIdx: number;
   bikeIdx: number;
   best: number;
+  mode?: number;
   onExit: () => void;
   onFinish: (score: number, wheelie: number) => void;
 }) {
@@ -36,13 +38,18 @@ export function GameScreen({ colorIdx, bikeIdx, best, onExit, onFinish }: {
 
   const onContext = useCallback(async (gl: ExpoWebGLRenderingContext) => {
    try {
+    await trace('1 consultando a GPU', { mode, gpu: gpuInfo(gl) });
+    await trace('2 criando o renderer do three');
     const { renderer, width: w, height: h } = createRenderer(gl);
-    const world = createWorld(BIKE_COLORS[colorIdx].hex, w / h, bikeIdx);
+    await trace('3 montando cidade e moto');
+    const world = createWorld(BIKE_COLORS[colorIdx].hex, w / h, bikeIdx, mode);
     worldRef.current = world;
     let s = createGame((Date.now() & 0xffff) + 1, bikeIdx);
     stateRef.current = s;
     finished.current = false;
     world.reset(s);
+    await trace('4 primeiro desenho (compila os shaders)');
+    let frames = 0;
     let last = Date.now();
     let hudT = 0;
     const loop = () => {
@@ -64,6 +71,9 @@ export function GameScreen({ colorIdx, bikeIdx, best, onExit, onFinish }: {
       world.update(s, dt);
       renderer.render(world.scene, world.camera);
       gl.endFrameEXP();
+      frames++;
+      if (frames === 1) trace('5 primeiro quadro desenhado');
+      if (frames === 60) trace('ok');
       hudT += dt;
       const over = s.status === 'crashed' && s.crashT > 1.1;
       if (hudT > 0.1 || (wasRun && s.status === 'crashed') || over) {
