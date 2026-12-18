@@ -1,0 +1,57 @@
+name: Build Grau Rush
+
+on:
+  push:
+    branches: [claude/react-native-app-ideas-6j14sn]
+    paths: ['grau/**', '.github/workflows/build-grau.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VERSION_CODE: ${{ github.run_number }}
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: grau
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: grau/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Aceitar licenças do Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: npm ci
+      - name: Verificações
+        run: |
+          npx tsc --noEmit
+          npx jest --forceExit
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build release APK
+        working-directory: grau/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Preparar APK
+        run: cp android/app/build/outputs/apk/release/*.apk grau-rush.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grau-rush-apk
+          path: grau/grau-rush.apk
+      - name: Publicar release (sem marcar como latest, para não afetar o updater do launcher)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "grau-${{ github.run_number }}" grau-rush.apk \
+            --title "Grau Rush ${{ github.run_number }}" \
+            --notes "Build automático do jogo Grau Rush" \
+            --target "${{ github.sha }}" \
+            --latest=false

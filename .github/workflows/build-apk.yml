@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [claude/react-native-app-ideas-6j14sn]
+    paths-ignore: ['grau/**', '.github/workflows/build-grau.yml']
   workflow_dispatch:
 
 permissions:
