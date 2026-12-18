@@ -3,5 +3,5 @@
   "compilerOptions": {
     "strict": true
   },
-  "exclude": ["node_modules", "__tests__", "test-mocks", "android", "ios"]
+  "exclude": ["grau", "node_modules", "__tests__", "test-mocks", "android", "ios"]
 }
