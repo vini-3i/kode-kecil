@@ -14,6 +14,8 @@ import {
 } from './modules/cora-launcher';
 import { AppMenu, DOCK_MAX } from './src/components/AppMenu';
 import { PagerLock } from './src/components/Controls';
+import { BadgeContext, useBadgeCounts } from './src/hooks/useBadges';
+import { useNotifications } from './src/hooks/useNotifications';
 import { Dock } from './src/components/Dock';
 import { NotificationShade } from './src/components/NotificationShade';
 import { PageDots } from './src/components/PageDots';
@@ -49,6 +51,9 @@ function Launcher() {
   const { apps: allApps } = useApps();
   const { width, height } = useWindowDimensions();
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<string | undefined>();
+  const { items: notifItems } = useNotifications();
+  const badges = useBadgeCounts(notifItems);
   const [shadeOpen, setShadeOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuApp, setMenuApp] = useState<InstalledApp | null>(null);
@@ -63,8 +68,15 @@ function Launcher() {
   // ---- Tela cheia ----
   useEffect(() => {
     setImmersive(settings.fullscreen);
+    // a Activity pode ainda não existir na primeira chamada: tenta de novo logo depois
+    const t1 = setTimeout(() => setImmersive(settings.fullscreen), 400);
+    const t2 = setTimeout(() => setImmersive(settings.fullscreen), 1500);
     const sub = AppState.addEventListener('change', (s) => s === 'active' && setImmersive(settings.fullscreen));
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
   }, [settings.fullscreen]);
 
   // ---- Atualização automática ----
@@ -197,10 +209,15 @@ function Launcher() {
   );
 
   // ---- Ações ----
+  const openSettings = useCallback((page?: string) => {
+    setSettingsPage(page);
+    setShowSettings(true);
+  }, []);
+
   const open = useCallback(
     (app: InstalledApp) => {
       if (app.packageName === SETTINGS_APP.packageName) {
-        setShowSettings(true);
+        openSettings();
         return;
       }
       trackLaunch(app.packageName);
@@ -266,6 +283,7 @@ function Launcher() {
   const onHomePage = pages[pageIndex]?.kind === 'home';
 
   return (
+    <BadgeContext.Provider value={badges}>
     <PagerLock.Provider value={setPagerLocked}>
     <View style={styles.root} {...pan.panHandlers}>
       <StatusBar hidden={settings.fullscreen} style="light" />
@@ -287,7 +305,7 @@ function Launcher() {
         renderItem={({ item }: { item: Page }) => (
           <View style={{ width }}>
             {item.kind === 'today' ? (
-              <TodayPage apps={apps} onOpen={open} onLongPress={options} onOpenCentral={openShade} />
+              <TodayPage apps={apps} onOpen={open} onLongPress={options} onOpenCentral={openShade} active={pageIndex === 0} onOpenSystem={() => openSettings('system')} />
             ) : item.kind === 'home' ? (
               <HomePage apps={item.apps} first={item.first} editing={editing} onOpen={open} onLongPress={options} onRemove={removeFromHome} onEdit={startEditing} />
             ) : (
@@ -326,12 +344,12 @@ function Launcher() {
         open={shadeOpen}
         apps={apps}
         onClose={closeShade}
-        onOpenSettings={() => {
+        onOpenSettings={(page) => {
           closeShade();
-          setShowSettings(true);
+          openSettings(page);
         }}
       />
-      <SettingsApp visible={showSettings} apps={allApps} onClose={() => setShowSettings(false)} />
+      <SettingsApp visible={showSettings} initialPage={settingsPage} apps={allApps} onClose={() => setShowSettings(false)} />
       <SearchOverlay visible={searchOpen} apps={apps} onClose={() => setSearchOpen(false)} onOpen={open} onLongPress={options} />
       <AppMenu
         app={menuApp}
@@ -360,6 +378,7 @@ function Launcher() {
       />
     </View>
     </PagerLock.Provider>
+    </BadgeContext.Provider>
   );
 }
 

@@ -155,11 +155,11 @@ export function HomePage(props: Props) {
 export function pageCapacity(height: number, width: number, s: Settings, first: boolean) {
   if (s.homeLayout !== 'grid') return Number.MAX_SAFE_INTEGER; // lista e minimal usam uma página só
   const rowH = s.iconSize + (s.showLabels ? 38 : 22);
-  const bottom = (s.showDock ? 106 : 20) + 28 + (s.showSearchPill ? 56 : 0); // dock + pontos + busca
+  const bottom = (s.showDock ? 106 : 20) + 28 + (s.showSearchPill ? 56 : 0) + 14; // dock + pontos + busca + folga
   let top = TOP_INSET + 8;
   if (first) {
     top += s.clockStyle === 'compacto' ? 100 : 160;
-    if (hasWidgets(s)) top += (width - 20 - 16 - 12) / 2 + 14;
+    if (hasWidgets(s)) top += (width - 20 - 16 - 12) / 2 / 1.45 + 14;
   }
   return Math.max(1, Math.floor((height - top - bottom) / rowH)) * s.columns;
 }

@@ -32,7 +32,32 @@ export type SystemState = {
   torch: boolean;
   autoRotate: boolean;
   canWrite: boolean;
+  autoBrightness: boolean;
+  screenTimeout: number; // ms
+  ringerMode: 0 | 1 | 2; // silencioso, vibrar, normal
+  dnd: boolean;
+  dndAccess: boolean;
 };
+
+export type SystemInfo = {
+  batteryLevel: number;
+  charging: boolean;
+  plugged: string;
+  temperature: number;
+  voltage: number;
+  health: string;
+  storageTotal: number;
+  storageFree: number;
+  memTotal: number;
+  memFree: number;
+  model: string;
+  android: string;
+  sdk: number;
+  patch: string;
+};
+
+export type MediaInfo = { packageName: string; title: string; artist: string; playing: boolean };
+type Result = 'ok' | 'needs_permission';
 
 type Native = {
   getInstalledApps(): Promise<InstalledApp[]>;
@@ -50,6 +75,14 @@ type Native = {
   setVolume(stream: VolumeStream, value: number): boolean;
   setTorch(on: boolean): boolean;
   openPanel(name: 'wifi' | 'internet' | 'volume' | 'nfc'): boolean;
+  setAutoBrightness(on: boolean): Result;
+  setScreenTimeout(ms: number): Result;
+  setRingerMode(mode: number): 'ok' | 'needs_dnd_access';
+  setDnd(on: boolean): Result;
+  openDndAccess(): boolean;
+  getSystemInfo(): SystemInfo;
+  getMedia(): MediaInfo | null;
+  mediaControl(action: 'play' | 'pause' | 'next' | 'previous'): boolean;
   isNotificationAccessGranted(): boolean;
   openNotificationAccessSettings(): void;
   getNotifications(): Promise<CoraNotification[]>;
@@ -92,6 +125,7 @@ export const openHomeSettings = () => native?.openHomeSettings() ?? false;
 const demo: SystemState = {
   brightness: 0.6, music: { value: 8, max: 15 }, ring: { value: 5, max: 7 }, alarm: { value: 4, max: 7 },
   wifi: true, bluetooth: false, torch: false, autoRotate: true, canWrite: true,
+  autoBrightness: false, screenTimeout: 60000, ringerMode: 2, dnd: false, dndAccess: true,
 };
 export const getSystemState = (): SystemState => {
   try {
@@ -117,6 +151,48 @@ export const setTorch = (on: boolean) => {
   if (!native) { demo.torch = on; return true; }
   return native.setTorch(on);
 };
+export const setAutoBrightness = (on: boolean): Result => {
+  if (!native) { demo.autoBrightness = on; return 'ok'; }
+  return native.setAutoBrightness(on);
+};
+export const setScreenTimeout = (ms: number): Result => {
+  if (!native) { demo.screenTimeout = ms; return 'ok'; }
+  return native.setScreenTimeout(ms);
+};
+export const setRingerMode = (mode: 0 | 1 | 2) => {
+  if (!native) { demo.ringerMode = mode; return 'ok' as const; }
+  return native.setRingerMode(mode);
+};
+export const setDnd = (on: boolean): Result => {
+  if (!native) { demo.dnd = on; return 'ok'; }
+  return native.setDnd(on);
+};
+export const openDndAccess = () => native?.openDndAccess() ?? false;
+const DEMO_INFO: SystemInfo = {
+  batteryLevel: 74, charging: false, plugged: '', temperature: 31.5, voltage: 3.9, health: 'Boa',
+  storageTotal: 128e9, storageFree: 48e9, memTotal: 8e9, memFree: 3e9,
+  model: 'Demo Aparelho', android: '15', sdk: 35, patch: '2026-11-01',
+};
+export const getSystemInfo = (): SystemInfo => {
+  try {
+    return native ? native.getSystemInfo() : DEMO_INFO;
+  } catch {
+    return DEMO_INFO;
+  }
+};
+export const getMedia = (): MediaInfo | null => {
+  try {
+    return native ? native.getMedia() : null;
+  } catch {
+    return null;
+  }
+};
+export const mediaControl = (a: 'play' | 'pause' | 'next' | 'previous') => native?.mediaControl(a) ?? false;
+export function onPackagesChanged(cb: () => void): () => void {
+  if (!native) return () => {};
+  const sub = native.addListener('onPackagesChanged', cb);
+  return () => sub.remove();
+}
 export const openPanel = (name: 'wifi' | 'internet' | 'volume' | 'nfc') => native?.openPanel(name) ?? false;
 
 export const isNotificationAccessGranted = () => native?.isNotificationAccessGranted() ?? false;

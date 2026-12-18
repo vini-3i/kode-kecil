@@ -3,7 +3,8 @@ import { MotiView } from 'moti';
 import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Share, StyleSheet, Switch, View } from 'react-native';
 import {
-  InstalledApp, downloadAndInstall, getPreviousCrash, isDefaultLauncher, isNativeAvailable,
+  InstalledApp, SystemInfo, downloadAndInstall, getPreviousCrash, getSystemInfo, isDefaultLauncher, isNativeAvailable,
+  openDndAccess, openWriteSettings, setAutoBrightness, setAutoRotate, setDnd, setRingerMode, setScreenTimeout,
   isNotificationAccessGranted, onDownloadProgress, openHomeSettings, openNotificationAccessSettings,
 } from '../../modules/cora-launcher';
 import { Glass } from '../components/Glass';
@@ -14,6 +15,7 @@ import { select, tap } from '../haptics';
 import {
   AnimationLevel, HomeLayout, IconShape, Settings, TODAY_WIDGETS, TodayWidget, WidgetKind, useSettings,
 } from '../hooks/useSettings';
+import { useSystem } from '../hooks/useSystem';
 import { TOP_INSET } from '../layout';
 import { wallpapers } from '../theme/themes';
 import { spring } from '../theme/tokens';
@@ -40,9 +42,14 @@ const WIDGET_OPTIONS: { label: string; value: WidgetKind }[] = [
 const ANIM_OPTIONS: { label: string; value: AnimationLevel }[] = [
   { label: 'Completas', value: 'full' }, { label: 'Reduzidas', value: 'reduced' }, { label: 'Nenhuma', value: 'none' },
 ];
+const fmtTimeout = (ms: number) => (ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`);
+const gb = (n: number) => `${(n / 1e9).toFixed(1).replace('.', ',')} GB`;
+const TIMEOUTS: { label: string; value: number }[] = [
+  { label: '15 s', value: 15000 }, { label: '30 s', value: 30000 }, { label: '1 min', value: 60000 }, { label: '5 min', value: 300000 }, { label: '10 min', value: 600000 },
+];
 const isHex = (s: string) => /^#[0-9a-f]{6}$/i.test(s);
 
-type PageKey = 'root' | 'appearance' | 'home' | 'dock' | 'today' | 'library' | 'motion' | 'status' | 'notifications' | 'backup' | 'updates' | 'about';
+type PageKey = 'root' | 'system' | 'appearance' | 'home' | 'dock' | 'today' | 'library' | 'motion' | 'status' | 'notifications' | 'backup' | 'updates' | 'about';
 const PAGES: { key: Exclude<PageKey, 'root'>; title: string; icon: IconName; color: string; group: number; words: string }[] = [
   { key: 'appearance', title: 'Aparência', icon: 'palette', color: '#7B5CFF', group: 0, words: 'tema escuro claro papel de parede cor destaque ícones formato vidro blur fundo' },
   { key: 'home', title: 'Tela inicial', icon: 'house', color: '#4C9AFF', group: 0, words: 'layout grade lista minimal colunas relógio widgets dock busca saudação nomes' },
@@ -51,6 +58,7 @@ const PAGES: { key: Exclude<PageKey, 'root'>; title: string; icon: IconName; col
   { key: 'library', title: 'Biblioteca', icon: 'layer-group', color: '#34C759', group: 0, words: 'biblioteca categorias ordem a-z mais usados' },
   { key: 'motion', title: 'Gestos e movimento', icon: 'hand-pointer', color: '#F06595', group: 1, words: 'gestos puxar buscar animações vibração haptics movimento' },
   { key: 'status', title: 'Barra de status', icon: 'mobile-screen', color: '#8E8E93', group: 1, words: 'barra status tela cheia 24 horas bateria porcentagem' },
+  { key: 'system', title: 'Sistema Android', icon: 'microchip', color: '#30B0C7', group: 1, words: 'sistema bateria armazenamento memória aparelho tela tempo brilho som toque vibrar não perturbe permissões modelo android' },
   { key: 'notifications', title: 'Notificações', icon: 'bell', color: '#FF453A', group: 1, words: 'notificações acesso central' },
   { key: 'backup', title: 'Backup', icon: 'floppy-disk', color: '#5E5CE6', group: 2, words: 'backup exportar importar configurações' },
   { key: 'updates', title: 'Atualizações', icon: 'cloud-arrow-down', color: '#0A84FF', group: 2, words: 'atualização atualizar versão github build' },
@@ -134,7 +142,7 @@ function Button({ label, onPress, danger, disabled }: { label: string; onPress: 
 function NavRow({ title, icon, color, value, onPress }: { title: string; icon: IconName; color: string; value?: string; onPress: () => void }) {
   const { glass } = useSettings();
   return (
-    <Pressable onPress={() => { tap(); onPress(); }} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => [styles.nav, pressed && { backgroundColor: 'rgba(255,255,255,0.07)' }]}>
+    <Pressable onPress={() => { tap(); onPress(); }} accessibilityRole="button" accessibilityLabel={title} android_ripple={{ color: 'rgba(255,255,255,0.12)' }} style={styles.nav}>
       <View style={[styles.navIcon, { backgroundColor: color }]}>
         <Icon name={icon} size={16} />
       </View>
@@ -206,7 +214,7 @@ function Swatches({ colors, value, onPick, label }: { colors: string[]; value: s
 
 // ---------- app ----------
 
-export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps: InstalledApp[]; onClose: () => void }) {
+export function SettingsApp({ visible, apps, onClose, initialPage }: { visible: boolean; apps: InstalledApp[]; onClose: () => void; initialPage?: string }) {
   const { settings, update, reset, glass, exportSettings, importSettings } = useSettings();
   const [page, setPage] = useState<PageKey>('root');
   const [query, setQuery] = useState('');
@@ -221,12 +229,21 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
 
   useEffect(() => {
     if (!visible) return;
-    setPage('root');
+    setPage(PAGES.some((p) => p.key === initialPage) ? (initialPage as PageKey) : 'root');
     setQuery('');
     setAccess(isNotificationAccessGranted());
     setIsHome(isDefaultLauncher());
     setCrash(getPreviousCrash());
-  }, [visible]);
+  }, [visible, initialPage]);
+
+  const { state: sys, refresh: refreshSys } = useSystem(visible && page === 'system');
+  const [info, setInfo] = useState<SystemInfo>(() => getSystemInfo());
+  useEffect(() => {
+    if (!visible || page !== 'system') return;
+    setInfo(getSystemInfo());
+    const id = setInterval(() => setInfo(getSystemInfo()), 5000);
+    return () => clearInterval(id);
+  }, [visible, page]);
 
   const hidden = apps.filter((a) => settings.hiddenPackages.includes(a.packageName));
   const back = () => (page === 'root' ? onClose() : setPage('root'));
@@ -275,6 +292,7 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
       case 'notifications': return access ? 'Acesso ativado' : 'Acesso desativado';
       case 'updates': return `Versão ${version.version}`;
       case 'about': return `Build ${version.build}`;
+      case 'system': return `${Math.round(sys.brightness * 100)}% de brilho · tela ${fmtTimeout(sys.screenTimeout)}`;
       default: return undefined;
     }
   };
@@ -376,6 +394,89 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
         </>
       );
       break;
+
+    case 'system': {
+      const usedPct = info.storageTotal ? ((info.storageTotal - info.storageFree) / info.storageTotal) * 100 : 0;
+      const memPct = info.memTotal ? ((info.memTotal - info.memFree) / info.memTotal) * 100 : 0;
+      const guard = (r: string) => {
+        if (r === 'needs_permission') {
+          Alert.alert('Permissão necessária', 'Permita ao Cora “Modificar configurações do sistema” (é só ligar uma chave).', [
+            { text: 'Agora não', style: 'cancel' },
+            { text: 'Abrir', onPress: () => openWriteSettings() },
+          ]);
+        }
+        setTimeout(refreshSys, 200);
+      };
+      const bar = (pct: number, color: string) => (
+        <View style={{ height: 8, borderRadius: 4, backgroundColor: glass.border, overflow: 'hidden', marginTop: 8 }}>
+          <View style={{ height: 8, borderRadius: 4, width: `${Math.max(2, Math.min(100, pct))}%`, backgroundColor: color }} />
+        </View>
+      );
+      const perm = (label: string, ok: boolean, run: () => void, hint: string) => (
+        <Row key={label} label={label} hint={ok ? 'Ativo' : hint}>
+          {ok ? <Icon name="circle-check" size={20} color="#34C759" /> : <Button label="Ativar" onPress={run} />}
+        </Row>
+      );
+      content = (
+        <>
+          <Group title="Tela">
+            <Row label="Apagar a tela após" stack>
+              <Segmented value={sys.screenTimeout} onChange={(v) => guard(setScreenTimeout(v))} options={TIMEOUTS} />
+            </Row>
+            <Toggle label="Brilho automático" value={sys.autoBrightness} onChange={(v) => guard(setAutoBrightness(v))} />
+            <Toggle label="Rotação automática" value={sys.autoRotate} onChange={(v) => guard(setAutoRotate(v))} />
+          </Group>
+          <Group title="Som" footer="Para silenciar ou ligar o Não perturbe aqui dentro, permita o acesso ao Não perturbe (em Permissões, abaixo).">
+            <Row label="Modo do toque" stack>
+              <Segmented
+                value={sys.ringerMode}
+                onChange={(v) => { if (setRingerMode(v as 0 | 1 | 2) === 'needs_dnd_access') openDndAccess(); setTimeout(refreshSys, 200); }}
+                options={[{ label: 'Normal', value: 2 }, { label: 'Vibrar', value: 1 }, { label: 'Silêncio', value: 0 }]}
+              />
+            </Row>
+            <Toggle
+              label="Não perturbe"
+              value={sys.dnd}
+              onChange={(v) => { if (setDnd(v) === 'needs_permission') openDndAccess(); setTimeout(refreshSys, 200); }}
+            />
+          </Group>
+          <Group title="Bateria">
+            <Row label={`${Math.round(info.batteryLevel)}%`} hint={info.charging ? `Carregando${info.plugged ? ` · ${info.plugged}` : ''}` : 'Na bateria'}>
+              <View style={{ width: 110 }}>{bar(info.batteryLevel, info.charging ? '#34C759' : info.batteryLevel <= 20 ? '#FF453A' : settings.accent)}</View>
+            </Row>
+            <Row label="Temperatura" hint={`${info.temperature.toFixed(1).replace('.', ',')} °C`} />
+            <Row label="Saúde" hint={info.health} />
+            <Row label="Tensão" hint={`${info.voltage.toFixed(2).replace('.', ',')} V`} />
+          </Group>
+          <Group title="Armazenamento e memória">
+            <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+              <Text style={{ color: glass.text, fontSize: 16, fontWeight: '500' }}>Armazenamento</Text>
+              <Text style={{ color: glass.muted, fontSize: 12.5, marginTop: 2 }}>{`${gb(info.storageTotal - info.storageFree)} usados de ${gb(info.storageTotal)} · ${gb(info.storageFree)} livres`}</Text>
+              {bar(usedPct, settings.accent)}
+            </View>
+            <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+              <Text style={{ color: glass.text, fontSize: 16, fontWeight: '500' }}>Memória RAM</Text>
+              <Text style={{ color: glass.muted, fontSize: 12.5, marginTop: 2 }}>{`${gb(info.memTotal - info.memFree)} em uso de ${gb(info.memTotal)}`}</Text>
+              {bar(memPct, memPct > 85 ? '#FF453A' : '#18C5D8')}
+            </View>
+          </Group>
+          <Group title="Aparelho">
+            <Row label="Modelo" hint={info.model} />
+            <Row label="Android" hint={`${info.android} (API ${info.sdk})`} />
+            <Row label="Correção de segurança" hint={info.patch || '—'} />
+          </Group>
+          <Group title="Permissões do Cora" footer="Cada permissão libera uma função dentro do Cora, sem precisar abrir os ajustes do Android toda vez.">
+            {[
+              perm('Tela inicial padrão', isHome, openHomeSettings, 'O botão Início abre o Cora'),
+              perm('Notificações e mídia', access, openNotificationAccessSettings, 'Central, selos nos ícones e “Tocando agora”'),
+              perm('Modificar configurações', sys.canWrite, openWriteSettings, 'Brilho, rotação e tempo de tela'),
+              perm('Não perturbe', sys.dndAccess, openDndAccess, 'Silenciar e Não perturbe'),
+            ]}
+          </Group>
+        </>
+      );
+      break;
+    }
 
     case 'appearance':
       content = (
@@ -479,6 +580,7 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
           <Group title="Barra inferior">
             <Toggle label="Dock" value={settings.showDock} onChange={(v) => update({ showDock: v })} />
             <Toggle label="Botão de busca" value={settings.showSearchPill} onChange={(v) => update({ showSearchPill: v })} />
+            <Toggle label="Selos de notificação" hint="Mostra a quantidade de notificações em cada ícone." value={settings.showBadges} onChange={(v) => update({ showBadges: v })} />
           </Group>
         </>
       );
@@ -640,21 +742,22 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         <WallpaperView />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.25)' }]} />
-        <View style={[styles.header, { paddingTop: TOP_INSET + 8 }]}>
-          {page === 'root' ? (
-            <View style={{ width: 44 }} />
-          ) : (
-            <Pressable onPress={() => { tap(); back(); }} accessibilityRole="button" accessibilityLabel="Voltar" style={[styles.round, { flexDirection: 'row', width: undefined, paddingHorizontal: 14, gap: 6 }]}>
-              <Icon name="chevron-left" size={13} />
-              <Text style={{ color: '#fff', fontWeight: '600' }}>Ajustes</Text>
+        <View style={[styles.header, { paddingTop: TOP_INSET }]}>
+          <View style={styles.headSide}>
+            {page !== 'root' && (
+              <Pressable onPress={() => { tap(); back(); }} accessibilityRole="button" accessibilityLabel="Voltar" style={styles.round}>
+                <Icon name="chevron-left" size={15} />
+              </Pressable>
+            )}
+          </View>
+          <Text numberOfLines={1} style={styles.headTitle}>{page === 'root' ? 'Ajustes' : meta?.title}</Text>
+          <View style={[styles.headSide, { alignItems: 'flex-end' }]}>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar ajustes" style={[styles.done, { backgroundColor: settings.accent }]}>
+              <Text style={{ color: '#fff', fontWeight: '700' }}>OK</Text>
             </Pressable>
-          )}
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar ajustes" style={[styles.done, { backgroundColor: settings.accent }]}>
-            <Text style={{ color: '#fff', fontWeight: '700' }}>OK</Text>
-          </Pressable>
+          </View>
         </View>
         <ScrollView key={page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>{page === 'root' ? 'Ajustes' : meta?.title}</Text>
           {anim ? (
             <MotiView from={{ opacity: 0, translateX: page === 'root' ? -20 : 24 }} animate={{ opacity: 1, translateX: 0 }} transition={spring({ damping: 22, stiffness: 220 })}>
               {content}
@@ -669,11 +772,13 @@ export function SettingsApp({ visible, apps, onClose }: { visible: boolean; apps
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 6 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 10, backgroundColor: 'rgba(0,0,0,0.38)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.18)' },
+  headSide: { width: 76, justifyContent: 'center' },
+  headTitle: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 18, fontWeight: '700', letterSpacing: -0.3 },
   title: { fontSize: 34, fontWeight: '700', letterSpacing: -0.8, color: '#fff', marginBottom: 18, marginLeft: 4 },
   round: { minWidth: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   done: { paddingHorizontal: 20, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
-  content: { padding: 16, paddingBottom: 60 },
+  content: { padding: 16, paddingTop: 18, paddingBottom: 80 },
   nav: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 60 },
   navIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   logo: { width: 60, height: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useContext, useEffect } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { InstalledApp } from '../../modules/cora-launcher';
+import { BadgeContext } from '../hooks/useBadges';
 import { useSettings } from '../hooks/useSettings';
 import { thud } from '../haptics';
 import { motion } from '../theme/tokens';
@@ -32,6 +33,7 @@ const RADIUS = { squircle: 0.225, circle: 0.5, square: 0.08 };
 
 export function AppIcon({ app, size = 60, showLabel = true, index = 0, fill = true, editing = false, onRemove, onPress, onLongPress }: Props) {
   const { settings } = useSettings();
+  const badge = useContext(BadgeContext)[app.packageName] ?? 0;
   const scale = useSharedValue(1);
   const rot = useSharedValue(0);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }, { rotate: `${rot.value}deg` }] }));
@@ -87,6 +89,11 @@ export function AppIcon({ app, size = 60, showLabel = true, index = 0, fill = tr
             </View>
           )}
           {/* brilho sutil no topo do ícone */}
+          {settings.showBadges && badge > 0 && !editing && (
+            <View pointerEvents="none" style={styles.badge} accessibilityLabel={`${badge} notificações`}>
+              <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{badge > 99 ? '99+' : badge}</Text>
+            </View>
+          )}
           <View pointerEvents="none" style={[styles.sheen, { borderTopLeftRadius: radius, borderTopRightRadius: radius }]} />
         </Animated.View>
         {editing && onRemove && (
@@ -115,6 +122,7 @@ const styles = StyleSheet.create({
   press: { alignItems: 'center', paddingVertical: 8, minHeight: 44 },
   shadow: { shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   sheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '45%', backgroundColor: 'rgba(255,255,255,0.06)' },
+  badge: { position: 'absolute', top: -5, right: -6, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: '#FF3B30', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.35)' },
   remove: { position: 'absolute', top: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(60,60,70,0.95)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   label: { color: '#fff', fontSize: 11.5, fontWeight: '500', marginTop: 6, maxWidth: 78, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
 });

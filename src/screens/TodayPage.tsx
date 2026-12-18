@@ -1,7 +1,7 @@
 import * as Battery from 'expo-battery';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { InstalledApp } from '../../modules/cora-launcher';
+import { InstalledApp, MediaInfo, getMedia, mediaControl } from '../../modules/cora-launcher';
 import { AppIcon } from '../components/AppIcon';
 import { ControlPanel } from '../components/Controls';
 import { Glass } from '../components/Glass';
@@ -12,6 +12,7 @@ import { tap } from '../haptics';
 import { useNotifications } from '../hooks/useNotifications';
 import { TodayWidget, useSettings } from '../hooks/useSettings';
 import { TOP_INSET } from '../layout';
+import { capFirst } from '../text';
 import { motion } from '../theme/tokens';
 
 function useNow() {
@@ -62,10 +63,52 @@ type Props = {
   onOpen: (a: InstalledApp) => void;
   onLongPress: (a: InstalledApp) => void;
   onOpenCentral: () => void;
+  onOpenSystem?: () => void;
+  /** a página está visível (só então consulta mídia e volume) */
+  active: boolean;
 };
 
 /** Painel "Hoje" (à esquerda da tela inicial): saudação, data e widgets configuráveis. */
-export function TodayPage({ apps, onOpen, onLongPress, onOpenCentral }: Props) {
+/** "Tocando agora": controla o app de música/vídeo ativo (precisa do acesso a notificações). */
+function MediaCard({ active, apps, onOpen, delay }: { active: boolean; apps: InstalledApp[]; onOpen: (a: InstalledApp) => void; delay: number }) {
+  const { glass, settings } = useSettings();
+  const [media, setMedia] = useState<MediaInfo | null>(() => getMedia());
+  useEffect(() => {
+    if (!active) return;
+    const read = () => setMedia(getMedia());
+    read();
+    const id = setInterval(read, 2500);
+    return () => clearInterval(id);
+  }, [active]);
+  if (!media || (!media.title && !media.playing)) return null;
+  const app = apps.find((a) => a.packageName === media.packageName);
+  const press = (a: 'play' | 'pause' | 'next' | 'previous') => {
+    tap();
+    mediaControl(a);
+    setTimeout(() => setMedia(getMedia()), 250);
+  };
+  return (
+    <Card title="Tocando agora" icon="music" delay={delay}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Pressable onPress={() => app && onOpen(app)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`Abrir ${app?.label ?? 'player'}`}>
+          <Text numberOfLines={1} style={{ color: glass.text, fontSize: 17, fontWeight: '700' }}>{media.title || 'Sem título'}</Text>
+          <Text numberOfLines={1} style={{ color: glass.muted, fontSize: 13, marginTop: 2 }}>{media.artist || app?.label || ''}</Text>
+        </Pressable>
+        <Pressable onPress={() => press('previous')} accessibilityRole="button" accessibilityLabel="Anterior" style={styles.mbtn}>
+          <Icon name="backward-step" size={16} color={glass.text} />
+        </Pressable>
+        <Pressable onPress={() => press(media.playing ? 'pause' : 'play')} accessibilityRole="button" accessibilityLabel={media.playing ? 'Pausar' : 'Tocar'} style={[styles.mbtn, { backgroundColor: settings.accent }]}>
+          <Icon name={media.playing ? 'pause' : 'play'} size={16} />
+        </Pressable>
+        <Pressable onPress={() => press('next')} accessibilityRole="button" accessibilityLabel="Próxima" style={styles.mbtn}>
+          <Icon name="forward-step" size={16} color={glass.text} />
+        </Pressable>
+      </View>
+    </Card>
+  );
+}
+
+export function TodayPage({ apps, onOpen, onLongPress, onOpenCentral, onOpenSystem, active }: Props) {
   const { glass, settings } = useSettings();
   const now = useNow();
   const level = Battery.useBatteryLevel();
@@ -90,8 +133,10 @@ export function TodayPage({ apps, onOpen, onLongPress, onOpenCentral }: Props) {
     <ScrollView contentContainerStyle={{ paddingTop: TOP_INSET + 24, paddingHorizontal: 18, paddingBottom: 160, gap: 12 }} showsVerticalScrollIndicator={false}>
       <Reveal>
         <Text style={styles.greet}>{greeting(now.getHours())}</Text>
-        <Text style={styles.date}>{now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+        <Text style={styles.date}>{capFirst(now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))}</Text>
       </Reveal>
+
+      <MediaCard active={active} apps={apps} onOpen={onOpen} delay={motion.stagger} />
 
       {(has('battery') || has('day')) && (
         <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -148,7 +193,7 @@ export function TodayPage({ apps, onOpen, onLongPress, onOpenCentral }: Props) {
 
       {has('shortcuts') && (
         <Card title="Controles" icon="sliders" delay={motion.stagger * 5}>
-          <ControlPanel compact />
+          <ControlPanel compact live={active} onOpenSystem={onOpenSystem} />
         </Card>
       )}
 
@@ -161,6 +206,7 @@ export function TodayPage({ apps, onOpen, onLongPress, onOpenCentral }: Props) {
 
 const styles = StyleSheet.create({
   greet: { color: '#fff', fontSize: 34, fontWeight: '700', letterSpacing: -0.8 },
-  date: { color: 'rgba(255,255,255,0.75)', fontSize: 16, fontWeight: '500', textTransform: 'capitalize', marginTop: 2, marginBottom: 8 },
+  date: { color: 'rgba(255,255,255,0.75)', fontSize: 16, fontWeight: '500', marginTop: 2, marginBottom: 8 },
+  mbtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   big: { fontSize: 36, fontWeight: '700', letterSpacing: -1 },
 });

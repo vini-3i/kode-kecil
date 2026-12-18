@@ -8,6 +8,9 @@ Launcher Android (React Native + Expo) com visual inspirado no iOS. Não substit
 - **Modo de edição**: pressione e segure um espaço vazio; os ícones tremem e o botão − tira o app da tela inicial
 - **Painel Hoje**: saudação, bateria, progresso do dia, resumo das notificações, mais usados e controles do sistema (cada widget pode ser ligado ou desligado)
 - **Controles do sistema** (Hoje e central de notificações): sliders de brilho, volume de mídia, toque e alarme; lanterna e rotação alternam direto; Wi-Fi, Bluetooth, dados, avião, Não perturbe e bateria abrem um diálogo com as opções (o Wi-Fi usa o painel nativo do Android). Brilho e rotação pedem a permissão "Modificar configurações do sistema"
+- **Sistema Android dentro do Cora** (Ajustes → Sistema Android): bateria (temperatura, saúde, tensão), armazenamento, memória, dados do aparelho, tempo de tela, brilho automático, rotação, modo do toque, Não perturbe e uma central das permissões do Cora
+- **Tocando agora** no painel Hoje (play, pausa, próxima e anterior) e **selos de notificação** nos ícones
+- **Lista de apps ao vivo**: instalar, atualizar ou remover um app atualiza a tela inicial na hora
 - **Biblioteca inteligente**: apps agrupados sozinhos por categoria (Mensagens, Social, Jogos…), ou lista A–Z / por uso, com busca
 - **Gestos**: puxe do topo para a central de notificações; puxe no meio da tela para buscar; Voltar sai da edição e retorna à tela inicial
 - **Boas-vindas** no primeiro uso: layout, papel de parede, cor de destaque, estilo dos ícones e permissões

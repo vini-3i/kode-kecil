@@ -96,3 +96,20 @@ it('Ajustes: mostra versão, busca e abre uma página', async () => {
   out = JSON.stringify(tree!.toJSON());
   expect(out).toContain('Papel de parede');
 });
+
+it('Ajustes: página Sistema mostra bateria, armazenamento e permissões', async () => {
+  const { SettingsApp } = require('../src/screens/SettingsApp');
+  const { SettingsProvider } = require('../src/hooks/useSettings');
+  let tree: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    tree = create(
+      <SettingsProvider>
+        <SettingsApp visible initialPage="system" apps={[]} onClose={() => {}} />
+      </SettingsProvider>
+    );
+  });
+  const out = JSON.stringify(tree!.toJSON());
+  expect(out).toContain('Sistema Android');
+  expect(out).toContain('Armazenamento');
+  expect(out).toContain('PERMISSÕES DO CORA');
+});

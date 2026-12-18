@@ -2,6 +2,7 @@ import * as Battery from 'expo-battery';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WidgetKind, useSettings } from '../hooks/useSettings';
+import { capFirst } from '../text';
 import { motion } from '../theme/tokens';
 import { Glass } from './Glass';
 import { Icon } from './Icon';
@@ -23,7 +24,7 @@ const greeting = (h: number) => (h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : 
 export function ClockWidget({ big = false }: { big?: boolean } = {}) {
   const { settings } = useSettings();
   const now = useNow();
-  const date = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const date = capFirst(now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
   const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: !settings.status24h });
   const small = !big && settings.clockStyle === 'compacto';
   return (
@@ -55,7 +56,7 @@ function DateCard({ delay }: { delay: number }) {
     <Card delay={delay}>
       <Text style={[styles.cardTitle, { color: glass.muted }]}>{now.toLocaleDateString('pt-BR', { month: 'short' }).toUpperCase()}</Text>
       <Text style={[styles.big, { color: glass.text }]}>{now.getDate()}</Text>
-      <Text style={[styles.cardSub, { color: glass.muted }]}>{now.toLocaleDateString('pt-BR', { weekday: 'long' })}</Text>
+      <Text style={[styles.cardSub, { color: glass.muted }]}>{capFirst(now.toLocaleDateString('pt-BR', { weekday: 'long' }))}</Text>
     </Card>
   );
 }
@@ -115,15 +116,15 @@ export function Widget({ kind, delay }: { kind: WidgetKind; delay: number }) {
 
 const styles = StyleSheet.create({
   clock: { alignItems: 'center', paddingTop: 26, paddingBottom: 18 },
-  date: { color: 'rgba(255,255,255,0.85)', fontSize: 16, fontWeight: '500', textTransform: 'capitalize' },
+  date: { color: 'rgba(255,255,255,0.85)', fontSize: 16, fontWeight: '500' },
   time: { color: '#fff', fontSize: 84, fontWeight: '700', letterSpacing: -3, marginTop: -4, textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 12 },
   cardWrap: { flex: 1 },
-  card: { aspectRatio: 1 },
-  cardInner: { flex: 1, padding: 16, justifyContent: 'space-between' },
+  card: { aspectRatio: 1.45 },
+  cardInner: { flex: 1, padding: 14, justifyContent: 'space-between' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  big: { fontSize: 44, fontWeight: '700', letterSpacing: -1 },
-  cardSub: { fontSize: 13, textTransform: 'capitalize' },
+  big: { fontSize: 40, fontWeight: '700', letterSpacing: -1 },
+  cardSub: { fontSize: 13 },
   track: { height: 6, borderRadius: 3, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
 });

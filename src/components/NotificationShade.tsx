@@ -22,7 +22,7 @@ type Props = {
   open: boolean;
   apps: InstalledApp[];
   onClose: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (page?: string) => void;
 };
 
 function timeAgo(t: number) {
@@ -86,7 +86,7 @@ export function NotificationShade({ progress, height, open, apps, onClose, onOpe
           </View>
 
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
-            <ControlPanel live={open} onLaunch={onClose} />
+            <ControlPanel live={open} onLaunch={onClose} onOpenSystem={() => onOpenSettings('system')} />
 
             <View className="flex-row items-center justify-between mt-6 mb-3">
               <Text className="text-caption" style={{ color: glass.muted, fontWeight: '700', letterSpacing: 1.2 }}>NOTIFICAÇÕES</Text>

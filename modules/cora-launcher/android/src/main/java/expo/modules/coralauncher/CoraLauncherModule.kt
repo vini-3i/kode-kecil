@@ -1,7 +1,19 @@
 package expo.modules.coralauncher
 
 import android.app.Notification
+import android.app.ActivityManager
+import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.IntentFilter
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.BatteryManager
+import android.os.Environment
+import android.os.StatFs
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -31,15 +43,35 @@ import java.net.URL
 
 class CoraLauncherModule : Module() {
   @Volatile private var torchOn = false
+  private var immersiveWanted: Boolean? = null
+  private var pkgReceiver: BroadcastReceiver? = null
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   override fun definition() = ModuleDefinition {
     Name("CoraLauncher")
-    Events("onNotificationsChanged", "onDownloadProgress")
+    Events("onNotificationsChanged", "onDownloadProgress", "onPackagesChanged")
 
     OnCreate {
       appContext.reactContext?.let { CoraCrash.beginBoot(it) }
       CoraNotificationService.onChange = { sendEvent("onNotificationsChanged", mapOf<String, Any?>()) }
+      // instalou, atualizou ou removeu um app: avisa o JS para atualizar a lista
+      try {
+        val ctx = appContext.reactContext
+        if (ctx != null && pkgReceiver == null) {
+          val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+          }
+          val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) { sendEvent("onPackagesChanged", mapOf<String, Any?>()) }
+          }
+          pkgReceiver = receiver
+          if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+          else ctx.registerReceiver(receiver, filter)
+        }
+      } catch (e: Exception) { /* sem receiver: a lista só atualiza ao reabrir */ }
       // acompanha a lanterna (ela também pode ser ligada por outros apps)
       try {
         val cm = appContext.reactContext?.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
@@ -50,7 +82,13 @@ class CoraLauncherModule : Module() {
     }
     OnDestroy {
       CoraNotificationService.onChange = null
+      try { pkgReceiver?.let { context.unregisterReceiver(it) } } catch (e: Exception) { /* já removido */ }
+      pkgReceiver = null
     }
+
+    // A tela cheia precisa ser reaplicada sempre que a Activity volta ao primeiro plano.
+    OnActivityEntersForeground { applyImmersive() }
+
 
     // ---------- Relatório de falhas ----------
     Function("getPendingCrash") { CoraCrash.pending(context) }
@@ -138,7 +176,12 @@ class CoraLauncherModule : Module() {
         "bluetooth" to bt,
         "torch" to torchOn,
         "autoRotate" to rotate,
-        "canWrite" to Settings.System.canWrite(context)
+        "canWrite" to Settings.System.canWrite(context),
+        "autoBrightness" to (try { Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC } catch (e: Exception) { false }),
+        "screenTimeout" to (try { Settings.System.getInt(cr, Settings.System.SCREEN_OFF_TIMEOUT) } catch (e: Exception) { 60000 }),
+        "ringerMode" to am.ringerMode,
+        "dnd" to ((context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).currentInterruptionFilter.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }),
+        "dndAccess" to (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).isNotificationPolicyAccessGranted
       )
     }
 
@@ -216,24 +259,114 @@ class CoraLauncherModule : Module() {
       }
     }
 
+    Function("setAutoBrightness") { on: Boolean ->
+      if (!Settings.System.canWrite(context)) return@Function "needs_permission"
+      Settings.System.putInt(
+        context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
+        if (on) Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC else Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+      )
+      "ok"
+    }
+
+    Function("setScreenTimeout") { ms: Int ->
+      if (!Settings.System.canWrite(context)) return@Function "needs_permission"
+      Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, ms.coerceIn(15000, 1800000))
+      "ok"
+    }
+
+    // 0 = silencioso, 1 = vibrar, 2 = normal
+    Function("setRingerMode") { mode: Int ->
+      try {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.ringerMode = mode.coerceIn(0, 2)
+        "ok"
+      } catch (e: SecurityException) { // silenciar exige acesso ao Não perturbe
+        "needs_dnd_access"
+      }
+    }
+
+    Function("setDnd") { on: Boolean ->
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (!nm.isNotificationPolicyAccessGranted) return@Function "needs_permission"
+      nm.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+      "ok"
+    }
+
+    Function("openDndAccess") {
+      try {
+        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    // ---------- Informações do sistema (sem permissões) ----------
+    Function("getSystemInfo") {
+      val bat = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+      val plugged = bat?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+      val health = when (bat?.getIntExtra(BatteryManager.EXTRA_HEALTH, 0)) {
+        BatteryManager.BATTERY_HEALTH_GOOD -> "Boa"
+        BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Superaquecida"
+        BatteryManager.BATTERY_HEALTH_DEAD -> "Ruim"
+        BatteryManager.BATTERY_HEALTH_COLD -> "Fria"
+        BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Sobretensão"
+        else -> "Desconhecida"
+      }
+      val stat = StatFs(Environment.getDataDirectory().path)
+      val mem = ActivityManager.MemoryInfo()
+      (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
+      mapOf(
+        "batteryLevel" to (bat?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100.0 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100) } ?: 0.0),
+        "charging" to (plugged != 0),
+        "plugged" to when (plugged) {
+          BatteryManager.BATTERY_PLUGGED_AC -> "Carregador"
+          BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+          BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Sem fio"
+          else -> ""
+        },
+        "temperature" to ((bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0),
+        "voltage" to ((bat?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0) / 1000.0),
+        "health" to health,
+        "storageTotal" to stat.totalBytes.toDouble(),
+        "storageFree" to stat.availableBytes.toDouble(),
+        "memTotal" to mem.totalMem.toDouble(),
+        "memFree" to mem.availMem.toDouble(),
+        "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
+        "android" to Build.VERSION.RELEASE,
+        "sdk" to Build.VERSION.SDK_INT,
+        "patch" to (Build.VERSION.SECURITY_PATCH ?: "")
+      )
+    }
+
+    // ---------- Mídia (usa o acesso a notificações já concedido ao Cora) ----------
+    Function("getMedia") {
+      val c = activeController() ?: return@Function null
+      val md = c.metadata
+      mapOf(
+        "packageName" to c.packageName,
+        "title" to (md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""),
+        "artist" to (md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""),
+        "playing" to (c.playbackState?.state == PlaybackState.STATE_PLAYING)
+      )
+    }
+
+    Function("mediaControl") { action: String ->
+      val c = activeController() ?: return@Function false
+      when (action) {
+        "play" -> c.transportControls.play()
+        "pause" -> c.transportControls.pause()
+        "next" -> c.transportControls.skipToNext()
+        "previous" -> c.transportControls.skipToPrevious()
+        else -> return@Function false
+      }
+      true
+    }
+
     // ---------- Tela cheia (esconde barra de status e de navegação do sistema) ----------
     Function("setImmersive") { enabled: Boolean ->
-      val activity = appContext.currentActivity ?: return@Function
-      activity.runOnUiThread {
-        val window = activity.window
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-          window.attributes.layoutInDisplayCutoutMode =
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        if (enabled) {
-          controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-          controller.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-          controller.show(WindowInsetsCompat.Type.systemBars())
-        }
-      }
+      immersiveWanted = enabled
+      applyImmersive()
     }
 
     // ---------- Notificações ----------
@@ -360,6 +493,36 @@ class CoraLauncherModule : Module() {
         }
     } catch (e: Exception) {
       emptyList()
+    }
+  }
+
+  private fun activeController(): MediaController? = try {
+    val msm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+    val sessions = msm.getActiveSessions(ComponentName(context, CoraNotificationService::class.java))
+    sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
+  } catch (e: Exception) { // sem acesso a notificações
+    null
+  }
+
+  /** Aplica a tela cheia (ou desfaz). Seguro de chamar antes da Activity existir: reaplica ao voltar ao primeiro plano. */
+  private fun applyImmersive() {
+    val enabled = immersiveWanted ?: return
+    val activity = appContext.currentActivity ?: return
+    activity.runOnUiThread {
+      try {
+        val window = activity.window
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (enabled) {
+          controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+          controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+          controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+      } catch (e: Exception) { /* janela ainda não pronta */ }
     }
   }
 

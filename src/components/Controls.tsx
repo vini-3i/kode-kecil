@@ -2,7 +2,8 @@ import * as Network from 'expo-network';
 import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, Modal, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import {
-  VolumeStream, openPanel, openSystemSettings, openWriteSettings, setAutoRotate, setBrightness, setTorch, setVolume,
+  VolumeStream, getSystemInfo, openDndAccess, openPanel, openSystemSettings, openWriteSettings, setAutoBrightness,
+  setAutoRotate, setBrightness, setDnd, setRingerMode, setScreenTimeout, setTorch, setVolume,
 } from '../../modules/cora-launcher';
 import { select, tap } from '../haptics';
 import { useSettings } from '../hooks/useSettings';
@@ -129,6 +130,8 @@ export function QuickDialog({ title, icon, status, note, actions, onClose }: { t
   );
 }
 
+const fmtTimeout = (ms: number) => (ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`);
+
 type Tile = { key: string; label: string; icon: IconName; on?: boolean; sub?: string; press: () => void };
 
 /**
@@ -136,7 +139,7 @@ type Tile = { key: string; label: string; icon: IconName; on?: boolean; sub?: st
  * Wi-Fi, Bluetooth, Dados, Avião, Não perturbe e Bateria abrem um diálogo com as opções;
  * Lanterna e Rotação alternam direto.
  */
-export function ControlPanel({ live = false, compact = false, onLaunch }: { live?: boolean; compact?: boolean; onLaunch?: () => void }) {
+export function ControlPanel({ live = false, compact = false, onLaunch, onOpenSystem }: { live?: boolean; compact?: boolean; onLaunch?: () => void; onOpenSystem?: () => void }) {
   const { glass, settings } = useSettings();
   const { state, refresh } = useSystem(live);
   const net = Network.useNetworkState();
@@ -148,7 +151,7 @@ export function ControlPanel({ live = false, compact = false, onLaunch }: { live
     onLaunch?.();
     openSystemSettings(action);
   };
-  const panel = (name: 'wifi' | 'internet' | 'volume', fallback: string) => {
+  const panel = (name: 'wifi' | 'internet' | 'volume' | 'nfc', fallback: string) => {
     setDialog(null);
     onLaunch?.();
     if (!openPanel(name)) openSystemSettings(fallback);
@@ -160,6 +163,8 @@ export function ControlPanel({ live = false, compact = false, onLaunch }: { live
   };
 
   const wifiConnected = net?.type === Network.NetworkStateType.WIFI && !!net?.isConnected;
+  const ringNext = ({ 2: 1, 1: 0, 0: 2 } as Record<number, 0 | 1 | 2>)[state.ringerMode] ?? 2;
+  const ringName = { 2: 'Normal', 1: 'Vibrar', 0: 'Silencioso' }[state.ringerMode] ?? 'Normal';
   const tiles: Tile[] = [
     { key: 'wifi', label: 'Wi-Fi', icon: 'wifi', on: state.wifi, sub: state.wifi ? (wifiConnected ? 'Conectado' : 'Ligado') : 'Desligado', press: () => setDialog('wifi') },
     { key: 'bluetooth', label: 'Bluetooth', icon: 'bluetooth-b', on: state.bluetooth, sub: state.bluetooth ? 'Ligado' : 'Desligado', press: () => setDialog('bluetooth') },
@@ -179,8 +184,25 @@ export function ControlPanel({ live = false, compact = false, onLaunch }: { live
         setTimeout(refresh, 150);
       },
     },
-    { key: 'dnd', label: 'Não perturbe', icon: 'moon', press: () => setDialog('dnd') },
+    {
+      key: 'dnd', label: 'Não perturbe', icon: 'moon', on: state.dnd, sub: state.dnd ? 'Ligado' : 'Desligado',
+      press: () => {
+        if (!state.dndAccess) return setDialog('dndperm');
+        setDnd(!state.dnd);
+        setTimeout(refresh, 200);
+      },
+    },
     { key: 'battery', label: 'Bateria', icon: 'battery-half', press: () => setDialog('battery') },
+    {
+      key: 'ring', label: 'Som', icon: state.ringerMode === 0 ? 'bell-slash' : state.ringerMode === 1 ? 'vibrate' : 'bell', on: state.ringerMode !== 2, sub: ringName,
+      press: () => {
+        if (setRingerMode(ringNext) === 'needs_dnd_access') setDialog('dndperm');
+        setTimeout(refresh, 200);
+      },
+    },
+    { key: 'timeout', label: 'Tela', icon: 'mobile-screen', sub: fmtTimeout(state.screenTimeout), press: () => setDialog('timeout') },
+    { key: 'location', label: 'Local', icon: 'location-dot', press: () => setDialog('location') },
+    { key: 'nfc', label: 'NFC', icon: 'wifi', press: () => panel('nfc', 'android.settings.NFC_SETTINGS') },
   ];
 
   const sliders: { label: string; icon: IconName; value: number; apply: (v: number, final: boolean) => void }[] = [
@@ -252,24 +274,54 @@ export function ControlPanel({ live = false, compact = false, onLaunch }: { live
         actions={[{ label: 'Abrir modo avião', icon: 'plane', primary: true, run: () => go('android.settings.AIRPLANE_MODE_SETTINGS') }]}
       />
     );
-  } else if (dialog === 'dnd') {
+  } else if (dialog === 'dndperm') {
     dlg = (
       <QuickDialog
         title="Não perturbe" icon="moon" onClose={close}
+        note="Para ligar o Não perturbe e silenciar o toque sem sair do Cora, o Android pede que você permita o acesso ao Não perturbe uma única vez."
         actions={[
-          { label: 'Abrir Não perturbe', icon: 'moon', primary: true, run: () => go('android.settings.ZEN_MODE_PRIORITY_SETTINGS') },
-          { label: 'Som e vibração', icon: 'volume-high', run: () => go('android.settings.SOUND_SETTINGS') },
+          { label: 'Permitir acesso', icon: 'check', primary: true, run: () => { setDialog(null); onLaunch?.(); openDndAccess(); } },
+          { label: 'Abrir Som e vibração', icon: 'volume-high', run: () => go('android.settings.SOUND_SETTINGS') },
         ]}
       />
     );
   } else if (dialog === 'battery') {
+    const info = getSystemInfo();
     dlg = (
       <QuickDialog
         title="Bateria" icon="battery-half" onClose={close}
+        status={`${Math.round(info.batteryLevel)}% · ${info.charging ? `Carregando${info.plugged ? ` (${info.plugged})` : ''}` : 'Na bateria'}`}
+        note={`Temperatura ${info.temperature.toFixed(1).replace('.', ',')} °C · Saúde ${info.health} · Tensão ${info.voltage.toFixed(2).replace('.', ',')} V`}
         actions={[
           { label: 'Economia de bateria', icon: 'leaf', primary: true, run: () => go('android.settings.BATTERY_SAVER_SETTINGS') },
-          { label: 'Tela e brilho do sistema', icon: 'sun', run: () => go('android.settings.DISPLAY_SETTINGS') },
+          { label: 'Mais detalhes (Sistema do Cora)', icon: 'microchip', run: () => { setDialog(null); onLaunch?.(); onOpenSystem?.(); } },
         ]}
+      />
+    );
+  } else if (dialog === 'timeout') {
+    const opts: [string, number][] = [['15 segundos', 15000], ['30 segundos', 30000], ['1 minuto', 60000], ['2 minutos', 120000], ['5 minutos', 300000], ['10 minutos', 600000]];
+    dlg = (
+      <QuickDialog
+        title="Tela" icon="mobile-screen" onClose={close}
+        status={`Apaga após ${fmtTimeout(state.screenTimeout)}`}
+        actions={[
+          ...opts.map(([label, ms]) => ({
+            label, icon: (state.screenTimeout === ms ? 'circle-check' : 'circle') as IconName, primary: state.screenTimeout === ms,
+            run: () => { if (ensureWrite(setScreenTimeout(ms))) setDialog(null); setTimeout(refresh, 150); },
+          })),
+          {
+            label: state.autoBrightness ? 'Brilho automático: ligado' : 'Brilho automático: desligado', icon: 'wand-magic-sparkles' as IconName,
+            run: () => { ensureWrite(setAutoBrightness(!state.autoBrightness)); setTimeout(refresh, 150); },
+          },
+        ]}
+      />
+    );
+  } else if (dialog === 'location') {
+    dlg = (
+      <QuickDialog
+        title="Localização" icon="location-dot" onClose={close}
+        note="O Android não deixa apps ligarem a localização sozinhos."
+        actions={[{ label: 'Abrir localização', icon: 'location-dot', primary: true, run: () => go('android.settings.LOCATION_SOURCE_SETTINGS') }]}
       />
     );
   } else if (dialog === 'perm') {
@@ -317,7 +369,7 @@ const styles = StyleSheet.create({
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   sliderContent: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { width: '22.5%', minHeight: 78, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  tile: { width: '22.5%', minHeight: 76, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.55)' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   dialogIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

@@ -31,6 +31,7 @@ export type Settings = {
   showLabels: boolean;
   showDock: boolean;
   showSearchPill: boolean;
+  showBadges: boolean;
   clockStyle: 'grande' | 'compacto';
   showGreeting: boolean;
   widgetLeft: WidgetKind;
@@ -74,6 +75,7 @@ export const DEFAULTS: Settings = {
   showLabels: true,
   showDock: true,
   showSearchPill: true,
+  showBadges: true,
   clockStyle: 'grande',
   showGreeting: true,
   widgetLeft: 'date',
