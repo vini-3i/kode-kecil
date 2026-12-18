@@ -113,3 +113,59 @@ it('Ajustes: página Sistema mostra bateria, armazenamento e permissões', async
   expect(out).toContain('Armazenamento');
   expect(out).toContain('PERMISSÕES DO CORA');
 });
+
+it('Informações do app: mostra permissões, uso e detalhes', async () => {
+  const { AppInfoSheet } = require('../src/components/AppInfoSheet');
+  const { SettingsProvider } = require('../src/hooks/useSettings');
+  const app = { packageName: 'demo.mensagens', label: 'Mensagens', icon: '' };
+  let tree: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    tree = create(
+      <SettingsProvider>
+        <AppInfoSheet app={app} notifications={2} onClose={() => {}} onOpen={() => {}} onUninstall={() => {}} onHide={() => {}} />
+      </SettingsProvider>
+    );
+  });
+  const out = JSON.stringify(tree!.toJSON());
+  for (const t of ['Informações do app', 'Mensagens', 'Câmera', 'Microfone', 'Google Play Store', 'Tempo de uso hoje', '2 notificações']) expect(out).toContain(t);
+});
+
+it('Ajustes: Tempo de uso lista os apps mais usados', async () => {
+  const { SettingsApp } = require('../src/screens/SettingsApp');
+  const { SettingsProvider } = require('../src/hooks/useSettings');
+  const apps = ['telefone', 'mensagens', 'câmera', 'galeria', 'relógio', 'calculadora'].map((l) => ({ packageName: `demo.${l}`, label: l, icon: '' }));
+  let tree: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    tree = create(
+      <SettingsProvider>
+        <SettingsApp visible initialPage="usage" apps={apps} onClose={() => {}} />
+      </SettingsProvider>
+    );
+  });
+  const out = JSON.stringify(tree!.toJSON());
+  expect(out).toContain('TEMPO DE TELA HOJE');
+  expect(out).toContain('telefone');
+});
+
+it('animação de abertura: play monta o overlay com o app', async () => {
+  const { useLaunchOverlay } = require('../src/components/LaunchOverlay');
+  let api: any;
+  function Probe() {
+    api = useLaunchOverlay();
+    return api.node;
+  }
+  let tree: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    tree = create(<Probe />);
+  });
+  expect(tree!.toJSON()).toBeNull();
+  const launched = jest.fn();
+  await act(async () => {
+    api.play({ packageName: 'demo.x', label: 'Xis', icon: '' }, { x: 10, y: 20, w: 58, h: 58, radius: 13 }, launched);
+  });
+  expect(JSON.stringify(tree!.toJSON())).toContain('X');
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 260));
+  });
+  expect(launched).toHaveBeenCalled();
+});

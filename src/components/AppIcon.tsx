@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
@@ -12,6 +12,9 @@ import { Icon, IconName } from './Icon';
 import { Reveal } from './Reveal';
 import { Text } from './Text';
 
+/** Posição do ícone na janela (usada pela animação de abertura do app). */
+export type Rect = { x: number; y: number; w: number; h: number; radius: number };
+
 type Props = {
   app: InstalledApp;
   size?: number;
@@ -23,7 +26,7 @@ type Props = {
   /** modo de edição: o ícone treme e mostra o botão de remover */
   editing?: boolean;
   onRemove?: (app: InstalledApp) => void;
-  onPress: (app: InstalledApp) => void;
+  onPress: (app: InstalledApp, rect?: Rect) => void;
   onLongPress?: (app: InstalledApp) => void;
 };
 
@@ -34,6 +37,7 @@ const RADIUS = { squircle: 0.225, circle: 0.5, square: 0.08 };
 export function AppIcon({ app, size = 60, showLabel = true, index = 0, fill = true, editing = false, onRemove, onPress, onLongPress }: Props) {
   const { settings } = useSettings();
   const badge = useContext(BadgeContext)[app.packageName] ?? 0;
+  const box = useRef<React.ComponentRef<typeof View>>(null);
   const scale = useSharedValue(1);
   const rot = useSharedValue(0);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }, { rotate: `${rot.value}deg` }] }));
@@ -63,7 +67,13 @@ export function AppIcon({ app, size = 60, showLabel = true, index = 0, fill = tr
         style={styles.press}
         onPressIn={() => animate && (scale.value = withSpring(0.88, { damping: 14, stiffness: 320 }))}
         onPressOut={() => animate && (scale.value = withSpring(1, { damping: 12, stiffness: 260 }))}
-        onPress={() => (editing ? undefined : onPress(app))}
+        onPress={() => {
+          if (editing) return;
+          const r = size * RADIUS[settings.iconShape];
+          const m = box.current;
+          if (m && typeof m.measureInWindow === 'function') m.measureInWindow((x, y, w, h) => onPress(app, w > 0 ? { x, y, w, h, radius: r } : undefined));
+          else onPress(app);
+        }}
         onLongPress={() => {
           if (editing) return;
           thud();
@@ -74,6 +84,7 @@ export function AppIcon({ app, size = 60, showLabel = true, index = 0, fill = tr
         accessibilityHint={editing ? 'Modo de edição' : undefined}
       >
         <Animated.View style={[styles.shadow, { borderRadius: radius }, style]}>
+          <View ref={box} collapsable={false}>
           {app.icon ? (
             <View>
               <Image source={{ uri: `data:image/png;base64,${app.icon}` }} style={{ width: size, height: size, borderRadius: radius }} />
@@ -95,6 +106,7 @@ export function AppIcon({ app, size = 60, showLabel = true, index = 0, fill = tr
             </View>
           )}
           <View pointerEvents="none" style={[styles.sheen, { borderTopLeftRadius: radius, borderTopRightRadius: radius }]} />
+          </View>
         </Animated.View>
         {editing && onRemove && (
           <Pressable

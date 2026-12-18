@@ -16,6 +16,9 @@ import { AppMenu, DOCK_MAX } from './src/components/AppMenu';
 import { PagerLock } from './src/components/Controls';
 import { BadgeContext, useBadgeCounts } from './src/hooks/useBadges';
 import { useNotifications } from './src/hooks/useNotifications';
+import { AppInfoSheet } from './src/components/AppInfoSheet';
+import { Rect } from './src/components/AppIcon';
+import { useLaunchOverlay } from './src/components/LaunchOverlay';
 import { Dock } from './src/components/Dock';
 import { NotificationShade } from './src/components/NotificationShade';
 import { PageDots } from './src/components/PageDots';
@@ -57,6 +60,8 @@ function Launcher() {
   const [shadeOpen, setShadeOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuApp, setMenuApp] = useState<InstalledApp | null>(null);
+  const [infoApp, setInfoApp] = useState<InstalledApp | null>(null);
+  const launch = useLaunchOverlay();
   const [editing, setEditing] = useState(false);
   const [pageIndex, setPageIndex] = useState(1);
   const [pagerLocked, setPagerLocked] = useState(false);
@@ -159,7 +164,7 @@ function Launcher() {
     Animated.timing(progress, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShadeOpen(false));
   }, [progress]);
 
-  const gesture = useRef<'shade' | 'search' | null>(null);
+  const gesture = useRef<'shade' | 'search' | 'up' | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const pagesRef = useRef(pages);
@@ -169,8 +174,20 @@ function Launcher() {
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_, g) => {
-          const vertical = g.dy > 12 && Math.abs(g.dy) > Math.abs(g.dx) * 1.6;
-          if (!vertical || stateRef.current.shadeOpen) return false;
+          const steep = Math.abs(g.dy) > Math.abs(g.dx) * 1.6;
+          const vertical = g.dy > 12 && steep;
+          if (stateRef.current.shadeOpen) return false;
+          // deslizar para cima na tela inicial abre a Biblioteca
+          if (g.dy < -12 && steep) {
+            const s = settingsRef.current;
+            const pg = pagesRef.current[stateRef.current.pageIndex];
+            if (s.swipeUp && !stateRef.current.editing && pg?.kind === 'home' && s.homeLayout !== 'list') {
+              gesture.current = 'up';
+              return true;
+            }
+            return false;
+          }
+          if (!vertical) return false;
           if (g.y0 < TOP_INSET + SHADE_ZONE) {
             gesture.current = 'shade';
             return true;
@@ -197,6 +214,11 @@ function Launcher() {
           } else if (gesture.current === 'search' && (g.dy > SEARCH_PULL || g.vy > 0.8)) {
             select();
             setSearchOpen(true);
+          } else if (gesture.current === 'up' && (g.dy < -SEARCH_PULL || g.vy < -0.8)) {
+            select();
+            const last = pagesRef.current.length - 1;
+            listRef.current?.scrollToIndex({ index: last, animated: settingsRef.current.animations !== 'none' });
+            setPageIndex(last);
           }
           gesture.current = null;
         },
@@ -215,20 +237,29 @@ function Launcher() {
   }, []);
 
   const open = useCallback(
-    (app: InstalledApp) => {
+    (app: InstalledApp, rect?: Rect) => {
       if (app.packageName === SETTINGS_APP.packageName) {
         openSettings();
         return;
       }
       trackLaunch(app.packageName);
-      launchApp(app.packageName);
+      if (settings.openAnimation && settings.animations !== 'none') launch.play(app, rect, () => launchApp(app.packageName));
+      else launchApp(app.packageName);
     },
-    [trackLaunch]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [trackLaunch, settings.openAnimation, settings.animations, launch.play]
   );
 
   const options = useCallback((app: InstalledApp) => {
     if (app.packageName !== SETTINGS_APP.packageName) setMenuApp(app);
   }, []);
+
+  const onDoubleTap = useCallback(() => {
+    const a = settings.doubleTap;
+    if (a === 'search') setSearchOpen(true);
+    else if (a === 'shade') openShade();
+    else if (a === 'settings') openSettings();
+  }, [settings.doubleTap, openShade, openSettings]);
 
   const startEditing = useCallback(() => {
     setEditing(true);
@@ -261,17 +292,17 @@ function Launcher() {
     update({ dockPackages: next.length ? next : [] });
     setMenuApp(null);
   };
-  const hideApp = () => {
-    if (!menuApp) return;
+  const hideApp = (target: InstalledApp | null = menuApp) => {
+    if (!target) return;
     update({
-      hiddenPackages: [...settings.hiddenPackages, menuApp.packageName],
-      dockPackages: settings.dockPackages.filter((p) => p !== menuApp.packageName),
-      homePackages: settings.homePackages.filter((p) => p !== menuApp.packageName),
+      hiddenPackages: [...settings.hiddenPackages, target.packageName],
+      dockPackages: settings.dockPackages.filter((p) => p !== target.packageName),
+      homePackages: settings.homePackages.filter((p) => p !== target.packageName),
     });
     setMenuApp(null);
   };
-  const confirmUninstall = () => {
-    const app = menuApp;
+  const confirmUninstall = (target: InstalledApp | null = menuApp) => {
+    const app = target;
     if (!app) return;
     setMenuApp(null);
     Alert.alert(`Desinstalar ${app.label}?`, 'O Android vai pedir a confirmação final.', [
@@ -302,16 +333,26 @@ function Launcher() {
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
         onMomentumScrollEnd={(e: { nativeEvent: { contentOffset: { x: number } } }) => setPageIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
         scrollEventThrottle={16}
-        renderItem={({ item }: { item: Page }) => (
-          <View style={{ width }}>
+        renderItem={({ item, index }: { item: Page; index: number }) => (
+          <Animated.View
+            style={
+              settings.animations === 'none'
+                ? { width }
+                : {
+                    width,
+                    opacity: scrollX.interpolate({ inputRange: [(index - 1) * width, index * width, (index + 1) * width], outputRange: [0.35, 1, 0.35], extrapolate: 'clamp' }),
+                    transform: [{ scale: scrollX.interpolate({ inputRange: [(index - 1) * width, index * width, (index + 1) * width], outputRange: [0.92, 1, 0.92], extrapolate: 'clamp' }) }],
+                  }
+            }
+          >
             {item.kind === 'today' ? (
               <TodayPage apps={apps} onOpen={open} onLongPress={options} onOpenCentral={openShade} active={pageIndex === 0} onOpenSystem={() => openSettings('system')} />
             ) : item.kind === 'home' ? (
-              <HomePage apps={item.apps} first={item.first} editing={editing} onOpen={open} onLongPress={options} onRemove={removeFromHome} onEdit={startEditing} />
+              <HomePage apps={item.apps} first={item.first} editing={editing} onOpen={open} onLongPress={options} onRemove={removeFromHome} onEdit={startEditing} onDoubleTap={onDoubleTap} />
             ) : (
               <LibraryPage apps={apps} onOpen={open} onLongPress={options} />
             )}
-          </View>
+          </Animated.View>
         )}
       />
       {settings.showSearchPill && (
@@ -363,7 +404,7 @@ function Launcher() {
           if (a) open(a);
         }}
         onInfo={() => {
-          if (menuApp) openAppInfo(menuApp.packageName);
+          setInfoApp(menuApp);
           setMenuApp(null);
         }}
         onToggleDock={toggleDock}
@@ -373,9 +414,18 @@ function Launcher() {
           goHome();
           setEditing(true);
         }}
-        onHide={hideApp}
-        onUninstall={confirmUninstall}
+        onHide={() => hideApp()}
+        onUninstall={() => confirmUninstall()}
       />
+      <AppInfoSheet
+        app={infoApp}
+        notifications={infoApp ? badges[infoApp.packageName] ?? 0 : 0}
+        onClose={() => setInfoApp(null)}
+        onOpen={open}
+        onHide={(a) => { setInfoApp(null); hideApp(a); }}
+        onUninstall={(a) => { setInfoApp(null); confirmUninstall(a); }}
+      />
+      {launch.node}
     </View>
     </PagerLock.Provider>
     </BadgeContext.Provider>

@@ -15,6 +15,7 @@ São regras práticas de comunidade, não leis científicas rígidas.
 | **Von Restorff** | O item diferente é lembrado. | A cor de destaque marca só o essencial: opção selecionada, "Limpar tudo", botão OK. |
 | **Lei de Jakob** | Usuários esperam o que já conhecem de outros apps. | Padrões do iOS: dock, páginas com pontos, painel Hoje à esquerda, Biblioteca à direita, ícones que tremem na edição, Ajustes com ícones coloridos. |
 | **Revelação progressiva** | Mostre o básico primeiro e o avançado sob demanda. | Boas-vindas em 4 passos; Ajustes mostram só as opções do layout escolhido (ex.: colunas só na Grade). |
+| **Continuidade espacial** | Transições que mostram de onde algo vem e para onde vai ajudam a entender a navegação. | O app abre crescendo a partir do próprio ícone e encolhe de volta ao voltar; páginas escalam e esmaecem ao deslizar. |
 | **Estados e feedback** | O sistema deve mostrar o que está acontecendo. | Mensagens de progresso na atualização; estado vazio "Tudo em dia"; ícone de bateria carregando. |
 | **Prevenção de erro** | Confirmar ações destrutivas. | Remover app e "Restaurar padrões" pedem confirmação; o campo de cor sinaliza hex inválido. |
 | **Acessibilidade** | Contraste, rótulos e redução de movimento. | `accessibilityLabel`/`role` nos controles; animações respeitam "Remover animações" do Android (`ReducedMotionConfig`); texto com sombra sobre o papel de parede. |

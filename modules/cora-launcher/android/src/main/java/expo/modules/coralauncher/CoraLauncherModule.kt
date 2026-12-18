@@ -2,6 +2,12 @@ package expo.modules.coralauncher
 
 import android.app.Notification
 import android.app.ActivityManager
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.os.Process
+import java.util.Calendar
 import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
@@ -301,6 +307,89 @@ class CoraLauncherModule : Module() {
       }
     }
 
+    // ---------- Detalhes de um app (a tela "Informações do app" do Android, dentro do Cora) ----------
+    Function("getAppDetails") { pkg: String ->
+      try {
+        val pm = context.packageManager
+        @Suppress("DEPRECATION")
+        val pi = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
+        val ai = pi.applicationInfo ?: return@Function null
+        val granted = mutableListOf<String>()
+        pi.requestedPermissions?.forEachIndexed { i, name ->
+          val flag = pi.requestedPermissionsFlags?.getOrNull(i) ?: 0
+          if (flag and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0) granted.add(name)
+        }
+        val installer = try {
+          if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(pkg).installingPackageName
+          else pm.getInstallerPackageName(pkg)
+        } catch (e: Exception) { null }
+        mapOf<String, Any?>(
+          "versionName" to (pi.versionName ?: ""),
+          "versionCode" to (if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode.toDouble() else pi.versionCode.toDouble()),
+          "firstInstall" to pi.firstInstallTime.toDouble(),
+          "lastUpdate" to pi.lastUpdateTime.toDouble(),
+          "apkSize" to File(ai.sourceDir).length().toDouble(),
+          "installer" to (installer ?: ""),
+          "targetSdk" to ai.targetSdkVersion,
+          "system" to ((ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0),
+          "enabled" to ai.enabled,
+          "permissions" to granted,
+          "requested" to (pi.requestedPermissions?.size ?: 0)
+        )
+      } catch (e: Exception) {
+        null
+      }
+    }
+
+    Function("openAppNotificationSettings") { pkg: String ->
+      try {
+        context.startActivity(
+          Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    // ---------- Tempo de uso (precisa do acesso "Uso do dispositivo", concedido pelo usuário) ----------
+    Function("hasUsageAccess") {
+      try {
+        val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        else ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        mode == AppOpsManager.MODE_ALLOWED
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    Function("openUsageAccess") {
+      try {
+        context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    // Tempo em primeiro plano de cada app desde a meia-noite.
+    Function("getUsage") {
+      try {
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val start = Calendar.getInstance().apply {
+          set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        usm.queryAndAggregateUsageStats(start, System.currentTimeMillis()).values
+          .filter { it.totalTimeInForeground > 0 && it.packageName != context.packageName }
+          .sortedByDescending { it.totalTimeInForeground }
+          .take(40)
+          .map { mapOf("packageName" to it.packageName, "ms" to it.totalTimeInForeground.toDouble(), "last" to it.lastTimeUsed.toDouble()) }
+      } catch (e: Exception) {
+        emptyList<Map<String, Any>>()
+      }
+    }
+
     // ---------- Informações do sistema (sem permissões) ----------
     Function("getSystemInfo") {
       val bat = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -410,7 +499,7 @@ class CoraLauncherModule : Module() {
     // ---------- Atualização automática ----------
     Function("getVersionInfo") {
       val info = context.packageManager.getPackageInfo(context.packageName, 0)
-      val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+      val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
       mapOf("versionCode" to code.toDouble(), "versionName" to (info.versionName ?: ""))
     }
 

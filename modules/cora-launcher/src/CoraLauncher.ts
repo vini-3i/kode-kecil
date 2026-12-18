@@ -56,6 +56,21 @@ export type SystemInfo = {
   patch: string;
 };
 
+export type AppDetails = {
+  versionName: string;
+  versionCode: number;
+  firstInstall: number;
+  lastUpdate: number;
+  apkSize: number;
+  installer: string;
+  targetSdk: number;
+  system: boolean;
+  enabled: boolean;
+  permissions: string[];
+  requested: number;
+};
+export type UsageEntry = { packageName: string; ms: number; last: number };
+
 export type MediaInfo = { packageName: string; title: string; artist: string; playing: boolean };
 type Result = 'ok' | 'needs_permission';
 
@@ -81,6 +96,11 @@ type Native = {
   setDnd(on: boolean): Result;
   openDndAccess(): boolean;
   getSystemInfo(): SystemInfo;
+  getAppDetails(pkg: string): AppDetails | null;
+  openAppNotificationSettings(pkg: string): boolean;
+  hasUsageAccess(): boolean;
+  openUsageAccess(): boolean;
+  getUsage(): UsageEntry[];
   getMedia(): MediaInfo | null;
   mediaControl(action: 'play' | 'pause' | 'next' | 'previous'): boolean;
   isNotificationAccessGranted(): boolean;
@@ -179,6 +199,29 @@ export const getSystemInfo = (): SystemInfo => {
   } catch {
     return DEMO_INFO;
   }
+};
+export const getAppDetails = (pkg: string): AppDetails | null => {
+  try {
+    if (native) return native.getAppDetails(pkg);
+  } catch {
+    return null;
+  }
+  return {
+    versionName: '1.0', versionCode: 1, firstInstall: Date.now() - 9e8, lastUpdate: Date.now() - 1e8, apkSize: 48e6,
+    installer: 'com.android.vending', targetSdk: 35, system: false, enabled: true,
+    permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.POST_NOTIFICATIONS'], requested: 9,
+  };
+};
+export const openAppNotificationSettings = (pkg: string) => native?.openAppNotificationSettings(pkg) ?? false;
+export const hasUsageAccess = () => native?.hasUsageAccess() ?? true;
+export const openUsageAccess = () => native?.openUsageAccess() ?? false;
+export const getUsage = (): UsageEntry[] => {
+  try {
+    if (native) return native.getUsage();
+  } catch {
+    return [];
+  }
+  return DEMO_APPS.slice(0, 6).map((a, i) => ({ packageName: a.packageName, ms: (60 - i * 8) * 60000, last: Date.now() - i * 3e6 }));
 };
 export const getMedia = (): MediaInfo | null => {
   try {

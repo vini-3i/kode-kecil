@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Share, StyleSheet, Switch, View } from 'react-native';
 import {
   InstalledApp, SystemInfo, downloadAndInstall, getPreviousCrash, getSystemInfo, isDefaultLauncher, isNativeAvailable,
-  openDndAccess, openWriteSettings, setAutoBrightness, setAutoRotate, setDnd, setRingerMode, setScreenTimeout,
+  openDndAccess, openUsageAccess, openWriteSettings, setAutoBrightness, setAutoRotate, setDnd, setRingerMode, setScreenTimeout,
   isNotificationAccessGranted, onDownloadProgress, openHomeSettings, openNotificationAccessSettings,
 } from '../../modules/cora-launcher';
 import { Glass } from '../components/Glass';
@@ -15,6 +15,7 @@ import { select, tap } from '../haptics';
 import {
   AnimationLevel, HomeLayout, IconShape, Settings, TODAY_WIDGETS, TodayWidget, WidgetKind, useSettings,
 } from '../hooks/useSettings';
+import { fmtDuration, useUsage } from '../hooks/useUsage';
 import { useSystem } from '../hooks/useSystem';
 import { TOP_INSET } from '../layout';
 import { wallpapers } from '../theme/themes';
@@ -49,7 +50,7 @@ const TIMEOUTS: { label: string; value: number }[] = [
 ];
 const isHex = (s: string) => /^#[0-9a-f]{6}$/i.test(s);
 
-type PageKey = 'root' | 'system' | 'appearance' | 'home' | 'dock' | 'today' | 'library' | 'motion' | 'status' | 'notifications' | 'backup' | 'updates' | 'about';
+type PageKey = 'root' | 'usage' | 'system' | 'appearance' | 'home' | 'dock' | 'today' | 'library' | 'motion' | 'status' | 'notifications' | 'backup' | 'updates' | 'about';
 const PAGES: { key: Exclude<PageKey, 'root'>; title: string; icon: IconName; color: string; group: number; words: string }[] = [
   { key: 'appearance', title: 'Aparência', icon: 'palette', color: '#7B5CFF', group: 0, words: 'tema escuro claro papel de parede cor destaque ícones formato vidro blur fundo' },
   { key: 'home', title: 'Tela inicial', icon: 'house', color: '#4C9AFF', group: 0, words: 'layout grade lista minimal colunas relógio widgets dock busca saudação nomes' },
@@ -58,6 +59,7 @@ const PAGES: { key: Exclude<PageKey, 'root'>; title: string; icon: IconName; col
   { key: 'library', title: 'Biblioteca', icon: 'layer-group', color: '#34C759', group: 0, words: 'biblioteca categorias ordem a-z mais usados' },
   { key: 'motion', title: 'Gestos e movimento', icon: 'hand-pointer', color: '#F06595', group: 1, words: 'gestos puxar buscar animações vibração haptics movimento' },
   { key: 'status', title: 'Barra de status', icon: 'mobile-screen', color: '#8E8E93', group: 1, words: 'barra status tela cheia 24 horas bateria porcentagem' },
+  { key: 'usage', title: 'Tempo de uso', icon: 'hourglass-half', color: '#FF9F0A', group: 1, words: 'tempo de uso tela hoje apps mais usados bem-estar digital' },
   { key: 'system', title: 'Sistema Android', icon: 'microchip', color: '#30B0C7', group: 1, words: 'sistema bateria armazenamento memória aparelho tela tempo brilho som toque vibrar não perturbe permissões modelo android' },
   { key: 'notifications', title: 'Notificações', icon: 'bell', color: '#FF453A', group: 1, words: 'notificações acesso central' },
   { key: 'backup', title: 'Backup', icon: 'floppy-disk', color: '#5E5CE6', group: 2, words: 'backup exportar importar configurações' },
@@ -245,6 +247,7 @@ export function SettingsApp({ visible, apps, onClose, initialPage }: { visible: 
     return () => clearInterval(id);
   }, [visible, page]);
 
+  const { access: access2, usage } = useUsage(visible && (page === 'usage' || page === 'root'));
   const hidden = apps.filter((a) => settings.hiddenPackages.includes(a.packageName));
   const back = () => (page === 'root' ? onClose() : setPage('root'));
 
@@ -292,6 +295,7 @@ export function SettingsApp({ visible, apps, onClose, initialPage }: { visible: 
       case 'notifications': return access ? 'Acesso ativado' : 'Acesso desativado';
       case 'updates': return `Versão ${version.version}`;
       case 'about': return `Build ${version.build}`;
+      case 'usage': return access2 ? `${fmtDuration(usage.reduce((t, u) => t + u.ms, 0))} hoje` : 'Precisa de acesso';
       case 'system': return `${Math.round(sys.brightness * 100)}% de brilho · tela ${fmtTimeout(sys.screenTimeout)}`;
       default: return undefined;
     }
@@ -395,6 +399,48 @@ export function SettingsApp({ visible, apps, onClose, initialPage }: { visible: 
       );
       break;
 
+    case 'usage': {
+      const total = usage.reduce((t, u) => t + u.ms, 0);
+      const names = new Map(apps.map((a) => [a.packageName, a]));
+      const rows = usage.filter((u) => names.has(u.packageName)).slice(0, 12);
+      const top = rows[0]?.ms || 1;
+      content = access2 ? (
+        <>
+          <Glass radius={26} style={{ marginBottom: 22 }}>
+            <View style={{ padding: 22, alignItems: 'center' }}>
+              <Text style={{ color: glass.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1.2 }}>TEMPO DE TELA HOJE</Text>
+              <Text style={{ color: glass.text, fontSize: 44, fontWeight: '700', letterSpacing: -1.5, marginTop: 4 }}>{fmtDuration(total)}</Text>
+              <Text style={{ color: glass.muted, fontSize: 13 }}>{`${rows.length} apps usados`}</Text>
+            </View>
+          </Glass>
+          <Group title="Mais usados hoje">
+            {rows.length ? (
+              rows.map((u) => (
+                <View key={u.packageName} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text numberOfLines={1} style={{ color: glass.text, fontSize: 15.5, fontWeight: '500', flex: 1 }}>{names.get(u.packageName)!.label}</Text>
+                    <Text style={{ color: glass.muted, fontSize: 13.5 }}>{fmtDuration(u.ms)}</Text>
+                  </View>
+                  <View style={{ height: 6, borderRadius: 3, backgroundColor: glass.border, overflow: 'hidden', marginTop: 8 }}>
+                    <View style={{ height: 6, borderRadius: 3, width: `${Math.max(3, (u.ms / top) * 100)}%`, backgroundColor: settings.accent }} />
+                  </View>
+                </View>
+              ))
+            ) : (
+              <Row label="Nenhum uso registrado ainda hoje" />
+            )}
+          </Group>
+        </>
+      ) : (
+        <Group title="Tempo de uso" footer="O Android guarda esses dados no próprio aparelho; o Cora só os lê para mostrar aqui. Nada é enviado para fora.">
+          <Row label="Ver o tempo de tela por app" hint="Precisa do acesso ao uso do aparelho (uma chave nos ajustes do Android).">
+            <Button label="Ativar" onPress={openUsageAccess} />
+          </Row>
+        </Group>
+      );
+      break;
+    }
+
     case 'system': {
       const usedPct = info.storageTotal ? ((info.storageTotal - info.storageFree) / info.storageTotal) * 100 : 0;
       const memPct = info.memTotal ? ((info.memTotal - info.memFree) / info.memTotal) * 100 : 0;
@@ -471,6 +517,7 @@ export function SettingsApp({ visible, apps, onClose, initialPage }: { visible: 
               perm('Notificações e mídia', access, openNotificationAccessSettings, 'Central, selos nos ícones e “Tocando agora”'),
               perm('Modificar configurações', sys.canWrite, openWriteSettings, 'Brilho, rotação e tempo de tela'),
               perm('Não perturbe', sys.dndAccess, openDndAccess, 'Silenciar e Não perturbe'),
+              perm('Acesso ao uso', access2, openUsageAccess, 'Tempo de uso por app'),
             ]}
           </Group>
         </>
@@ -642,12 +689,17 @@ export function SettingsApp({ visible, apps, onClose, initialPage }: { visible: 
         <>
           <Group title="Gestos" footer="Puxar do topo sempre abre a central de notificações.">
             <Toggle label="Puxar para buscar" hint="Deslize para baixo no meio da tela inicial." value={settings.pullToSearch} onChange={(v) => update({ pullToSearch: v })} />
+            <Toggle label="Deslizar para cima" hint="Abre a Biblioteca de apps (Grade e Minimal)." value={settings.swipeUp} onChange={(v) => update({ swipeUp: v })} />
+            <Row label="Toque duplo na tela inicial" stack>
+              <Segmented value={settings.doubleTap} onChange={(v) => update({ doubleTap: v })} options={[{ label: 'Nada', value: 'none' }, { label: 'Buscar', value: 'search' }, { label: 'Central', value: 'shade' }, { label: 'Ajustes', value: 'settings' }]} />
+            </Row>
             <Toggle label="Vibração ao tocar" value={settings.haptics} onChange={(v) => update({ haptics: v })} />
           </Group>
           <Group title="Animações" footer="“Remover animações” do Android também é respeitado.">
             <Row label="Nível" stack>
               <Segmented value={settings.animations} onChange={(v) => update({ animations: v })} options={ANIM_OPTIONS} />
             </Row>
+            <Toggle label="Animação ao abrir apps" hint="O ícone cresce até a tela cheia e volta ao fechar." value={settings.openAnimation} onChange={(v) => update({ openAnimation: v })} />
           </Group>
         </>
       );

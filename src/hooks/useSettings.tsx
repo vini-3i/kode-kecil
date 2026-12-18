@@ -9,6 +9,7 @@ export type WidgetKind = 'date' | 'day' | 'battery' | 'none';
 export type AppearanceSetting = 'auto' | 'dark' | 'light';
 export type AnimationLevel = 'full' | 'reduced' | 'none';
 export type HomeLayout = 'grid' | 'list' | 'minimal';
+export type DoubleTap = 'none' | 'search' | 'shade' | 'settings';
 export type IconStyle = 'color' | 'tinted';
 export type TodayWidget = 'battery' | 'day' | 'notifications' | 'frequent' | 'shortcuts';
 export const TODAY_WIDGETS: TodayWidget[] = ['battery', 'day', 'notifications', 'frequent', 'shortcuts'];
@@ -54,6 +55,9 @@ export type Settings = {
   animations: AnimationLevel;
   haptics: boolean;
   pullToSearch: boolean;
+  swipeUp: boolean;
+  doubleTap: DoubleTap;
+  openAnimation: boolean;
   // Sistema
   autoUpdate: boolean;
   onboarded: boolean;
@@ -93,6 +97,9 @@ export const DEFAULTS: Settings = {
   animations: 'full',
   haptics: true,
   pullToSearch: true,
+  swipeUp: true,
+  doubleTap: 'search',
+  openAnimation: true,
   autoUpdate: true,
   onboarded: false,
 };
@@ -112,6 +119,7 @@ const ENUMS: Partial<Record<keyof Settings, readonly unknown[]>> = {
   columns: [4, 5, 6],
   homeLayout: ['grid', 'list', 'minimal'],
   iconStyle: ['color', 'tinted'],
+  doubleTap: ['none', 'search', 'shade', 'settings'],
 };
 const HEX = /^#[0-9a-f]{6}$/i;
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { InstalledApp } from '../../modules/cora-launcher';
 import { AppIcon } from '../components/AppIcon';
@@ -19,15 +19,27 @@ type Props = {
   onRemove: (a: InstalledApp) => void;
   /** pressionar e segurar um espaço vazio: entra no modo de edição */
   onEdit: () => void;
+  /** dois toques rápidos no espaço vazio */
+  onDoubleTap?: () => void;
 };
 
 const hasWidgets = (s: Settings) => s.widgetLeft !== 'none' || s.widgetRight !== 'none';
 
-/** Fundo da página que entende "pressionar e segurar" no espaço vazio. */
-function EmptyPress({ children, onEdit, style }: { children: React.ReactNode; onEdit: () => void; style?: object }) {
+/** Fundo da página: pressionar e segurar edita; dois toques seguidos executam o gesto escolhido. */
+function EmptyPress({ children, onEdit, onDoubleTap, style }: { children: React.ReactNode; onEdit: () => void; onDoubleTap?: () => void; style?: object }) {
+  const last = useRef(0);
   return (
     <Pressable
       style={style}
+      onPress={() => {
+        const now = Date.now();
+        if (now - last.current < 320) {
+          last.current = 0;
+          onDoubleTap?.();
+        } else {
+          last.current = now;
+        }
+      }}
       onLongPress={() => { thud(); onEdit(); }}
       delayLongPress={450}
       accessible={false}
@@ -37,13 +49,13 @@ function EmptyPress({ children, onEdit, style }: { children: React.ReactNode; on
   );
 }
 
-function GridPage({ apps, first, editing, onOpen, onLongPress, onRemove, onEdit }: Props) {
+function GridPage({ apps, first, editing, onOpen, onLongPress, onRemove, onEdit, onDoubleTap }: Props) {
   const { settings } = useSettings();
   const cols = settings.columns;
   const rows: InstalledApp[][] = [];
   for (let i = 0; i < apps.length; i += cols) rows.push(apps.slice(i, i + cols));
   return (
-    <EmptyPress onEdit={onEdit} style={[styles.page, { paddingTop: TOP_INSET + 8 }]}>
+    <EmptyPress onEdit={onEdit} onDoubleTap={onDoubleTap} style={[styles.page, { paddingTop: TOP_INSET + 8 }]}>
       {first && (
         <>
           <ClockWidget />
@@ -77,11 +89,11 @@ function GridPage({ apps, first, editing, onOpen, onLongPress, onRemove, onEdit 
 }
 
 /** Lista: nomes grandes, ícones pequenos (leitura rápida, alvos largos — Lei de Fitts). */
-function ListPage({ apps, editing, onOpen, onLongPress, onRemove, onEdit }: Props) {
+function ListPage({ apps, editing, onOpen, onLongPress, onRemove, onEdit, onDoubleTap }: Props) {
   const { settings } = useSettings();
   return (
     <ScrollView contentContainerStyle={{ paddingTop: TOP_INSET + 8, paddingBottom: 200 }} showsVerticalScrollIndicator={false}>
-      <EmptyPress onEdit={onEdit}>
+      <EmptyPress onEdit={onEdit} onDoubleTap={onDoubleTap}>
         <ClockWidget />
         <View style={{ paddingHorizontal: 18 }}>
           {apps.map((a, i) => (
@@ -109,11 +121,11 @@ function ListPage({ apps, editing, onOpen, onLongPress, onRemove, onEdit }: Prop
 }
 
 /** Minimal: relógio enorme e poucos favoritos só em texto (menos estímulos, mais foco — Lei de Hick). */
-function MinimalPage({ apps, editing, onOpen, onLongPress, onRemove, onEdit }: Props) {
+function MinimalPage({ apps, editing, onOpen, onLongPress, onRemove, onEdit, onDoubleTap }: Props) {
   const { settings } = useSettings();
   const favs = apps.slice(0, 7);
   return (
-    <EmptyPress onEdit={onEdit} style={[styles.page, { paddingTop: TOP_INSET + 30, paddingHorizontal: 28 }]}>
+    <EmptyPress onEdit={onEdit} onDoubleTap={onDoubleTap} style={[styles.page, { paddingTop: TOP_INSET + 30, paddingHorizontal: 28 }]}>
       <ClockWidget big />
       <View style={{ flex: 1, justifyContent: 'center', gap: 4 }}>
         {favs.map((a, i) => (

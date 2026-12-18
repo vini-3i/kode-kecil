@@ -3,6 +3,8 @@
   <!-- Brilho e rotação (o usuário concede em "Modificar configurações do sistema") -->
   <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <!-- Tempo de uso por app (o usuário concede em "Acesso ao uso") -->
+  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
   <!-- Android 11+: permite listar apps com ícone de lançamento -->
   <queries>
