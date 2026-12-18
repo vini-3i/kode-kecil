@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const KEY = 'grau-rush:v1';
-export type Saved = { best: number; color: number; bestWheelie: number };
-export const DEFAULT_SAVED: Saved = { best: 0, color: 0, bestWheelie: 0 };
+export type Saved = { best: number; color: number; bestWheelie: number; bike: number };
+export const DEFAULT_SAVED: Saved = { best: 0, color: 0, bestWheelie: 0, bike: 0 };
 
 export async function loadSaved(): Promise<Saved> {
   try {

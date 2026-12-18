@@ -115,3 +115,39 @@ it('o trânsito nunca fecha as três faixas', () => {
 it('ângulo máximo é o limite da cambalhota', () => {
   expect(FLIP_ANGLE).toBeGreaterThan(60);
 });
+
+import { BIKES } from '../src/game/physics';
+
+describe('motos e nitro', () => {
+  it('cada moto tem comportamento próprio (a esportiva é mais veloz)', () => {
+    const topOf = (b: number) => {
+      const s = createGame(9, b);
+      for (let i = 0; i < 60 * 40; i++) {
+        step(s, { gas: s.angle < 40, brake: false, steer: 0 }, 1 / 60);
+        s.obstacles = []; // sem trânsito para medir só a velocidade
+        s.spawnIn = 999;
+        if (s.status === 'crashed') break;
+      }
+      return s.speed;
+    };
+    expect(topOf(2)).toBeGreaterThan(topOf(1));
+  });
+
+  it('o nitro acelera, gasta a carga e recarrega depois', () => {
+    const s = createGame(4, 0);
+    s.speed = 20;
+    for (let i = 0; i < 60; i++) step(s, { gas: false, brake: false, steer: 0, nitro: true }, 1 / 60);
+    expect(s.nitroOn).toBe(true);
+    expect(s.speed).toBeGreaterThan(25);
+    expect(s.nitro).toBeLessThan(0.8);
+    const gasto = s.nitro;
+    for (let i = 0; i < 120; i++) step(s, { gas: false, brake: false, steer: 0 }, 1 / 60);
+    expect(s.nitro).toBeGreaterThan(gasto);
+  });
+
+  it('as motos liberam por recorde, em ordem crescente', () => {
+    const u = BIKES.map((b) => b.unlock);
+    expect(u[0]).toBe(0);
+    expect([...u].sort((a, b) => a - b)).toEqual(u);
+  });
+});
